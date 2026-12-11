@@ -1,5 +1,5 @@
 // CareTrail — state + router + views. Demo data is fictional (seed.js). AI voice notes via /api/transcribe.
-const KEY = 'caretrail-v1', WELCOME_KEY = 'caretrail-welcome-dismissed';
+const KEY = 'caretrail-v2', WELCOME_KEY = 'caretrail-welcome-dismissed';
 let S = load();
 const ui = { type: 'All', doctor: '', q: '', docType: 'All', docSort: 'desc' };
 
@@ -34,10 +34,16 @@ const nowStamp = () => DEMO_TODAY + 'T' + new Date().toTimeString().slice(0, 5);
 let seq = 0;
 const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
 const find = (list, id) => S[list].find(x => x.id === id);
-const who = id => find('members', id)?.name.split(' ')[0] || 'Someone';
+const who = id => { const n = find('members', id)?.name.split(' ') || ['Someone']; return n[0].startsWith('Dr') ? n.slice(0, 2).join(' ') : n[0]; };
 const initials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2);
 const me = () => find('members', S.currentUser);
-const canEdit = () => me().role !== 'Viewer';
+// Access levels: the patient owns the record and decides who sees it.
+const ACCESS = { Owner: 'The patient — decides who has access', 'Full access': 'Can add and manage sharing', 'Can add': 'Can add visits, updates and documents', 'View only': 'Can only view' };
+const hasAccess = m => !m.invited && (!m.expires || m.expires >= DEMO_TODAY);
+const canEdit = () => ['Owner', 'Full access', 'Can add'].includes(me().role);
+const canShare = () => ['Owner', 'Full access'].includes(me().role);
+const owner = () => S.members.find(m => m.role === 'Owner');
+const UPDATE_KINDS = ['Symptom', 'Appointment or call', 'Medicine pickup', 'Test result', 'Other'];
 const activeMeds = () => S.medications.filter(m => m.status !== 'Stopped');
 const docsOf = vid => S.documents.filter(d => d.visitId === vid);
 const notesOf = vid => S.voiceNotes.filter(n => n.visitId === vid);
@@ -109,7 +115,7 @@ function computeFlags() {
     if (hits.length === 2 && hits.every(x => x.r.flag)) f.push({ key: `trend-${test}-${hits[1].d.id}`, severity: 'Medium', title: `${test} abnormal twice: ${hits[0].r.value} → ${hits[1].r.value}`, why: `Flagged in both the ${fmt(hits[0].d.date)} and ${fmt(hits[1].d.date)} reports.`, action: 'Raise it at the next visit; ask when to recheck.', href: `#/doc/${hits[1].d.id}` });
   });
   S.visits.filter(v => v.status === 'Completed' && !v.doctorComments && !v.outcome).forEach(v =>
-    f.push({ key: 'nosum-' + v.id, severity: 'Low', title: `${v.doctorName} visit (${fmt(v.date)}) has no summary`, why: 'Without the doctor\'s comments, the family can\'t see what was decided.', action: 'Add the doctor\'s comments or a voice note.', href: `#/visit/${v.id}` }));
+    f.push({ key: 'nosum-' + v.id, severity: 'Low', title: `${v.doctorName} visit (${fmt(v.date)}) has no summary`, why: 'Without the doctor\'s comments, nobody with access can see what was decided.', action: 'Add the doctor\'s comments or a voice note.', href: `#/visit/${v.id}` }));
   const last = S.visits.filter(v => v.status === 'Completed').map(v => v.date).sort().pop();
   if (S.parent.conditions.length && (!last || daysUntil(last) < -90)) f.push({ key: 'novisit-' + (last || 'none'), severity: 'Low', title: 'No visit in over 90 days', why: 'She has chronic conditions that need regular review.', action: 'Schedule a primary care check-in.', href: '#/add' });
   return f.filter(x => { const s = S.flagStatus[x.key]; return !s || (s.status === 'Snoozed' && s.until <= DEMO_TODAY); })
@@ -118,8 +124,8 @@ function computeFlags() {
 
 /* ---------- timeline ---------- */
 const medEvent = c => { const m = find('medications', c.medicationId), v = find('visits', c.visitId); return { type: 'med', date: c.date, title: `${m.name}: ${c.kind.toLowerCase()}`, sum: `${c.oldDose ? c.oldDose + ' → ' : ''}${c.newDose} — ${c.reason}`, by: v?.createdBy, href: '#/meds', doctor: v?.doctorName, text: m.purpose }; };
-const TYPES = { visit: 'Visit', lab: 'Lab', doc: 'Document', med: 'Medicine', note: 'Note' };
-const FILTERS = { All: [null, null], Visits: [['visit'], 'visit'], 'Labs & reports': [['lab', 'doc'], 'lab'], Medicines: [['med'], 'med'], Notes: [['note'], 'note'] };
+const TYPES = { visit: 'Visit', lab: 'Lab', doc: 'Document', med: 'Medicine', note: 'Update' };
+const FILTERS = { All: [null, null], Visits: [['visit'], 'visit'], 'Labs & reports': [['lab', 'doc'], 'lab'], Medicines: [['med'], 'med'], Updates: [['note'], 'note'] };
 function events() {
   const ev = [];
   S.visits.forEach(v => {
@@ -130,7 +136,7 @@ function events() {
   });
   S.documents.forEach(d => { const v = find('visits', d.visitId); ev.push({ type: 'doc', attached: !!v, date: d.date, title: `${d.type}: ${d.title}`, sum: d.summary || (v ? `From the ${v.doctorName} visit` : (d.source || 'Uploaded to timeline')), by: d.uploadedBy, href: `#/doc/${d.id}`, doctor: v?.doctorName, text: [d.source, ...(d.results || []).map(r => r.test), ...(d.items || []), d.findings].join(' ') }); });
   S.medChanges.forEach(c => ev.push(medEvent(c)));
-  S.notes.forEach(n => ev.push({ type: 'note', date: n.date, title: 'Family note', sum: n.text, by: n.createdBy, text: '' }));
+  S.notes.forEach(n => ev.push({ type: 'note', date: n.date, title: n.kind || 'Update', sum: n.text, by: n.createdBy, text: n.kind || '' }));
   return ev.sort((a, b) => b.date.localeCompare(a.date));
 }
 function entry(e) {
@@ -191,10 +197,10 @@ function welcome() {
   if (localStorage.getItem(WELCOME_KEY)) return '';
   const first = S.parent.fullName.split(' ')[0];
   return `<section class="card welcome"><div class="between"><h2>Welcome to CareTrail</h2><button class="btn sm ghost" data-act="dismiss-welcome">Got it</button></div>
-    <p>This is <b>${esc(first)}'s shared health record</b>. Everyone in the family sees the same timeline, so nobody has to re-tell what the doctor said.</p>
+    <p>This is <b>${esc(first)}'s health record</b>. ${esc(first)} decides who can see it. Everyone she shares it with sees the same timeline, so nobody has to re-tell what the doctor said.</p>
     <ol class="steps"><li><b>Read the story.</b> Newest first. Tap any entry to open it.</li>
     <li><b>Check “Needs attention”.</b> CareTrail watches for missed follow-ups, refills running out and worrying lab trends.</li>
-    <li><b>After a doctor visit, tap “+ Add visit”</b> and record the doctor. AI writes the transcript and three takeaways for you to check.</li></ol></section>`;
+    <li><b>After a doctor visit, tap “+ Add visit”</b> and record the doctor. AI writes the takeaways and suggests updates for you to check.</li></ol></section>`;
 }
 
 /* ---------- views ---------- */
@@ -212,7 +218,8 @@ const views = {
     <div class="toolbar"><input type="search" placeholder="Search: drug, doctor, symptom…" aria-label="Search the timeline" data-input="q" value="${esc(ui.q)}">
       <select data-change="doctor" aria-label="Filter by doctor"><option value="">All doctors</option>${opts(doctors, ui.doctor)}</select></div>
     <div class="chiprow"><div class="chips" role="group" aria-label="Show">${Object.entries(FILTERS).map(([k, [, ic]]) => `<button class="chip ${ic ? 't-' + ic : ''} ${ui.type === k ? 'on' : ''}" data-act="type" data-v="${k}" aria-pressed="${ui.type === k}">${ic ? icon(ic) : ''}${k}</button>`).join('')}</div>
-    ${canEdit() ? disclose('note', 'Add note', `<form data-form="note"><label>Note for the family<textarea name="text" required placeholder="e.g. Picked up the refill at CVS."></textarea></label><div class="row form-actions"><button class="btn">Save note</button></div></form>`) : ''}</div>
+    ${canEdit() ? disclose('note', 'Add update', `<form data-form="note"><label>What kind of update?</label><div class="seg">${UPDATE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}><span>${k}</span></label>`).join('')}</div>
+      <label>What happened?<textarea name="text" required placeholder="e.g. Ankles more swollen since Tuesday · Booked Dr. Chen for Jan 20 · Picked up amlodipine at CVS"></textarea></label><div class="row form-actions"><button class="btn">Save update</button><span class="small muted">Everyone Margaret shares with will see it.</span></div></form>`) : ''}</div>
     <div id="feed">${feed()}</div></div></div>`;
   },
 
@@ -294,13 +301,34 @@ const views = {
     <h2>Earlier packets</h2><section class="card">${S.packets.length ? S.packets.map(p => `<a class="flag-row" href="#/packet/${p.id}"><div class="grow"><b>${fmt(p.from)} – ${fmt(p.to)}</b><div class="small muted">Created by ${esc(who(p.by))} · ${fmt(p.at)} · ${plural(p.visits, 'visit')}, ${plural(p.docs, 'document')}</div></div>${icon('chev', 'chev')}</a>`).join('') : '<p class="muted">No packets yet.</p>'}</section>`;
   },
 
-  family() {
-    return `<h1>Family</h1><p class="muted">Everyone here sees the same record. Owners and contributors can add; viewers can only read.</p>
-    <section class="card">${S.members.map(m => `<div class="flag-row center"><span class="avatar">${initials(m.name)}</span><div class="grow"><b>${esc(m.name)}</b>${m.id === S.currentUser ? ' <span class="small muted">(you)</span>' : ''}<div class="small muted">${esc(m.relation)} · ${esc(m.city)}</div></div>${pill(m.role === 'Owner' ? 'ok' : 'neutral', m.role)}</div>`).join('')}
-      <label>Demo: view the app as<select data-change="user">${opts(S.members.map(m => [m.id, `${m.name} (${m.role})`]), S.currentUser)}</select></label></section>
-    <section class="card"><h2>Invite family member</h2><p class="small muted">Demo: creates a link, no email or SMS is sent.</p>
-      <div class="row"><button class="btn" data-act="invite">${icon('plus')} Create invite link</button></div><div id="invite"></div></section>
-    <section class="card"><h2>Recent activity</h2>${S.activity.slice(0, 10).map(a => `<div class="flag-row center"><span class="avatar">${initials(find('members', a.by)?.name || '?')}</span><div><b>${esc(who(a.by))}</b> ${esc(a.text)}<div class="small muted">${fmt(a.at)}</div></div></div>`).join('')}</section>`;
+  sharing() {
+    const o = owner(), first = o.name.split(' ')[0], people = S.members.filter(m => !m.invited), invites = S.members.filter(m => m.invited);
+    const levelCtl = m => canShare() && m.role !== 'Owner' && m.id !== S.currentUser
+      ? `<select class="lvl" data-change="role" data-id="${m.id}" aria-label="Access for ${esc(m.name)}">${opts(Object.keys(ACCESS).filter(k => k !== 'Owner'), m.role)}</select><button class="btn sm danger" data-act="remove-access" data-id="${m.id}">Remove</button>`
+      : pill(m.role === 'Owner' ? 'ok' : 'neutral', m.role);
+    const person = m => `<div class="person"><span class="avatar">${initials(m.name)}</span><div class="grow"><b>${esc(m.name)}</b>${m.id === S.currentUser ? ' <span class="small muted">(you)</span>' : ''}
+      <div class="small muted">${esc(m.relation)} · ${esc(m.city)}${m.grantedBy ? ` · given by ${esc(who(m.grantedBy))}, ${fmt(m.joined)}` : ''}</div>
+      ${m.expires ? `<div class="small ${hasAccess(m) ? '' : 'warn-text'}">${hasAccess(m) ? `Access ends ${fmt(m.expires)}` : `Access ended ${fmt(m.expires)}`}</div>` : ''}</div><div class="row">${levelCtl(m)}</div></div>`;
+    return `<div class="layout"><aside class="side">
+      <section class="card"><h2>${icon('family')} Who can see ${esc(first)}'s timeline</h2>
+      <p class="small">${esc(first)} owns this record and decides who has access. She can remove anyone at any time.${me().role === 'Full access' ? ` She has allowed you to manage sharing for her.` : ''}</p>
+      <dl class="kv small">${Object.entries(ACCESS).map(([k, v]) => `<dt>${pill(k === 'Owner' ? 'ok' : 'neutral', k)}</dt><dd>${v}</dd>`).join('')}</dl></section>
+      <section class="card"><h3>Seeing a new doctor?</h3><p class="small muted">Give them a read-only summary instead of an account.</p><a class="btn sm ghost" href="#/packet">${icon('packet')} Create a doctor packet</a></section>
+      <section class="card"><label>Demo: view the app as<select data-change="user">${opts(S.members.filter(hasAccess).map(m => [m.id, `${m.name} (${m.role})`]), S.currentUser)}</select></label></section></aside>
+    <div class="maincol">${section('family', `People with access (${people.filter(hasAccess).length})`)}
+      <section class="card">${people.map(person).join('')}</section>
+      ${invites.length ? `${section('clock', 'Invited, not joined yet')}<section class="card">${invites.map(m => `<div class="person"><span class="avatar">${initials(m.name)}</span><div class="grow"><b>${esc(m.name)}</b><div class="small muted">${esc(m.relation)} · ${esc(m.contact || '')} · ${m.role}${m.expires ? ` until ${fmt(m.expires)}` : ''} · invited by ${esc(who(m.grantedBy))}</div></div>
+        ${canShare() ? `<div class="row"><button class="btn sm ghost" data-act="copy" data-v="https://caretrail.app/join/${m.id}">Copy link</button><button class="btn sm danger" data-act="remove-access" data-id="${m.id}">Cancel</button></div>` : ''}</div>`).join('')}</section>` : ''}
+      ${canShare() ? `${section('plus', 'Invite someone')}<form class="card" data-form="invite"><div class="form-grid">
+        ${field('Name *', 'name', '', 'text', '', 'required placeholder="e.g. Emma Thompson"')}
+        <div><label>Relationship<select name="relation">${opts(['Son', 'Daughter', 'Spouse', 'Sibling', 'Grandchild', 'Friend', 'Carer', 'Doctor', 'Other'])}</select></label></div>
+        ${field('Email or phone', 'contact', '', 'text', 'full', 'placeholder="Where to send the invite link"')}</div>
+        <label>What can they do?</label><div class="seg">${['View only', 'Can add', 'Full access'].map((k, i) => `<label><input type="radio" name="role" value="${k}" ${i ? '' : 'checked'}><span>${k}</span></label>`).join('')}</div>
+        <p class="small muted">View only: read the timeline. Can add: also add visits, updates and documents. Full access: also manage who has access.</p>
+        <div class="form-grid"><div><label>Access ends<select name="ends">${opts([['', 'Never (until removed)'], ['7', 'In 7 days'], ['30', 'In 30 days'], ['90', 'In 90 days']])}</select></label></div></div>
+        <div class="row form-actions"><button class="btn">Create invite link</button><span class="small muted">Demo: no email or SMS is sent.</span></div><div id="invite"></div></form>`
+      : `<p class="muted">Only ${esc(first)}, or someone she gives full access, can change who sees the timeline.</p>`}
+      ${section('clock', 'Recent activity')}<section class="card">${S.activity.slice(0, 10).map(a => `<div class="person"><span class="avatar">${initials(find('members', a.by)?.name || '?')}</span><div><b>${esc(who(a.by))}</b> ${esc(a.text)}<div class="small muted">${fmt(a.at)}</div></div></div>`).join('')}</section></div></div>`;
   },
 
   profile(mode) {
@@ -382,7 +410,8 @@ function packetDoc(p) {
 const notFound = () => `<div class="empty">That item no longer exists. <a href="#/">Back to timeline</a></div>`;
 
 /* ---------- router ---------- */
-const TAB_OF = { visit: '', add: '', edit: '', flags: '', profile: '', doc: 'docs' };
+const TAB_OF = { visit: '', add: '', edit: '', flags: '', profile: '', doc: 'docs', family: 'sharing' };
+views.family = views.sharing;
 function render() {
   const [name = '', id] = location.hash.replace(/^#\/?/, '').split('/');
   const view = views[name] || views[''];
@@ -392,7 +421,7 @@ function render() {
   document.getElementById('fab').style.display = canEdit() && !['add', 'edit', 'packet'].includes(name) ? '' : 'none';
   document.getElementById('me').innerHTML = `<span class="avatar">${initials(me().name)}</span><span>${esc(me().name.split(' ')[0])} · ${me().role}</span>`;
 }
-const TABS = [['', 'clock', 'Timeline'], ['meds', 'med', 'Medicines'], ['docs', 'doc', 'Documents'], ['packet', 'packet', 'For doctors'], ['family', 'family', 'Family']];
+const TABS = [['', 'clock', 'Timeline'], ['meds', 'med', 'Medicines'], ['docs', 'doc', 'Documents'], ['packet', 'packet', 'For doctors'], ['sharing', 'family', 'Sharing']];
 document.getElementById('tabs').innerHTML = document.getElementById('topnav').innerHTML = TABS.map(([t, ic, l]) => `<a href="#/${t}" data-tab="${t}">${icon(ic)}<span>${l}</span></a>`).join('');
 document.getElementById('fab').innerHTML = `${icon('plus')} Add visit`;
 document.getElementById('help').innerHTML = `${icon('help')} <span>How it works</span>`;
@@ -430,7 +459,7 @@ const flagNews = f0 => { const n = computeFlags().filter(f => !f0.includes(f.key
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
 const matchMed = name => { const n = norm(name); return S.medications.find(m => { const k = norm(m.name.split(/[ (+]/)[0]); return n.includes(k) || k.includes(n); }); };
 
-// AI output → concrete, reviewable record changes (nothing applies until the family saves).
+// AI output → concrete, reviewable record changes (nothing applies until a person saves).
 function suggestionsFor(data, v) {
   const out = [], VF = { doctorComments: "Doctor's comments", outcome: 'Outcome', nextSteps: 'Next steps', followUpDate: 'Follow-up date' };
   Object.entries(VF).forEach(([k, label]) => { const to = data.visit?.[k]; if (to && to !== v[k]) out.push({ kind: 'visit', field: k, label, from: k === 'followUpDate' ? fmt(v[k]) : v[k], to, show: k === 'followUpDate' ? fmt(to) : to }); });
@@ -529,7 +558,12 @@ const actions = {
     commit({ text: `snoozed for ${el.dataset.v} days: ${f.title}`, msg: `Snoozed for ${el.dataset.v} days`, undo: before });
   },
   qty: el => setTablets(el.dataset.id, find('medications', el.dataset.id).tabletsRemaining + +el.dataset.v),
-  invite: () => { const link = `https://caretrail.app/join/${Math.random().toString(36).slice(2, 10)}`; document.getElementById('invite').innerHTML = shareBox(link, 'Anyone with this link joins as a Viewer. You can change their role later.'); },
+  'remove-access': el => {
+    const m = find('members', el.dataset.id), before = snapshot();
+    if (!confirm(m.invited ? `Cancel the invite to ${m.name}?` : `Remove ${m.name}'s access? They will no longer see ${owner().name.split(' ')[0]}'s timeline.`)) return;
+    S.members = S.members.filter(x => x.id !== m.id);
+    commit({ text: m.invited ? `cancelled the invite to ${m.name}` : `removed ${m.name}'s access`, msg: m.invited ? 'Invite cancelled' : `${m.name} no longer has access`, undo: before });
+  },
   share: el => { document.getElementById('share').innerHTML = shareBox(`https://caretrail.app/p/${el.dataset.id}`, 'Read-only, no account needed. (Demo: link is simulated.)'); },
   copy: el => { navigator.clipboard?.writeText(el.dataset.v); toast('Link copied'); }
 };
@@ -542,7 +576,7 @@ function setTablets(id, n) {
 
 /* ---------- forms ---------- */
 const forms = {
-  note(fd) { S.notes.push({ id: uid('t'), date: DEMO_TODAY, text: fd.get('text'), createdBy: S.currentUser }); commit({ text: 'added a note', msg: 'Note added — the family can see it now' }); },
+  note(fd) { const kind = fd.get('kind') || 'Other'; S.notes.push({ id: uid('t'), kind, date: DEMO_TODAY, text: fd.get('text'), createdBy: S.currentUser }); commit({ text: `added an update (${kind.toLowerCase()})`, msg: 'Update saved — everyone with access can see it' }); },
   visit(fd, form) {
     const id = form.dataset.id, get = k => (fd.get(k) || '').trim(), happened = get('status') === 'Completed';
     const data = { date: get('date'), status: get('status'), doctorName: get('doctorName'), specialty: get('specialty') || 'General', clinic: get('clinic'), purpose: get('purpose'),
@@ -571,6 +605,14 @@ const forms = {
       ...(ai.results?.length && { results: ai.results }), ...(ai.items?.length && { items: ai.items }), ...(ai.summary && { summary: ai.summary, ask: ai.ask }), ai: !!form._ai, uploadedBy: S.currentUser, uploadedAt: nowStamp() });
     commit({ text: `uploaded ${fd.get('type').toLowerCase()}: ${title}`, msg: `Document saved${abn ? ` · ${plural(abn, 'result')} outside range` : ''}${flagNews(f0)}`, undo: before });
   },
+  invite(fd, form) {
+    const m = { id: uid('u'), name: fd.get('name').trim(), relation: fd.get('relation'), contact: fd.get('contact').trim(), city: '', role: fd.get('role'), joined: DEMO_TODAY, grantedBy: S.currentUser, invited: true, ...(fd.get('ends') && { expires: addDays(DEMO_TODAY, +fd.get('ends')) }) };
+    S.members.push(m);
+    commit({ text: `invited ${m.name} (${m.relation.toLowerCase()}) — ${m.role.toLowerCase()}`, msg: `Invite link for ${m.name} is ready — copy it below` });
+    document.getElementById('invite')?.remove();
+    const box = document.createElement('div'); box.innerHTML = shareBox(`https://caretrail.app/join/${m.id}`, `Send this to ${m.name}. It works once. ${m.role}${m.expires ? `, until ${fmt(m.expires)}` : ''}. Demo: link is simulated.`);
+    document.querySelector('[data-form=invite]').before(box.firstElementChild);
+  },
   flagdone(fd, form) {
     const f = computeFlags().find(x => x.key === form.dataset.k), before = snapshot();
     S.flagStatus[f.key] = { status: 'Done', title: f.title, severity: f.severity, note: fd.get('note'), by: S.currentUser, at: DEMO_TODAY };
@@ -596,7 +638,8 @@ document.addEventListener('input', e => { if (e.target.dataset.input === 'q') { 
 document.addEventListener('change', e => {
   const el = e.target, k = el.dataset.change;
   if (k === 'doctor') { ui.doctor = el.value; document.getElementById('feed').innerHTML = feed(); }
-  if (k === 'user') { S.currentUser = el.value; commit({ msg: `Now viewing as ${me().name}` }); }
+  if (k === 'user') { S.currentUser = el.value; commit({ msg: `Now viewing as ${me().name} (${me().role})` }); }
+  if (k === 'role') { const m = find('members', el.dataset.id), before = snapshot(); m.role = el.value; commit({ text: `changed ${m.name}'s access to ${m.role.toLowerCase()}`, msg: `${m.name}: ${m.role}`, undo: before }); }
   if (k === 'tablets') setTablets(el.dataset.id, +el.value);
   if (k === 'status') document.getElementById('after').hidden = el.value !== 'Completed';
   if (k === 'audio-file' && el.files[0]) { el.form.recorded.value = ''; aiTranscribe(el.form); }

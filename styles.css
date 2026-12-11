@@ -291,3 +291,11 @@ a.entry .entry-sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-or
 .chiprow .disclose[open] { flex-basis: 100%; }
 .side-r > .sec-h:first-child { margin-top: 0; }
 @media (max-width: 560px) { .toolbar select { flex: 1 1 100%; } }
+
+/* ---------- v4: sharing ---------- */
+.person { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.person:first-child { border-top: 0; }
+.person .row { flex-wrap: nowrap; }
+.lvl { width: auto; min-height: 36px; padding: 4px 8px; font-size: 13.5px; }
+.side h2 { display: flex; gap: 8px; align-items: center; font-size: 19px; }
+.kv.small { grid-template-columns: 110px 1fr; font-size: 13px; }

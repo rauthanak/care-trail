@@ -11,10 +11,14 @@ const SEED = {
     coverage: 'Medicare + supplemental'
   },
 
+  // Margaret owns her record and decides who has access (role = access level).
   members: [
-    { id: 'u1', name: 'David Thompson', relation: 'Son', city: 'Chicago, IL', role: 'Owner', joined: '2026-09-01' },
-    { id: 'u2', name: 'Sarah Thompson', relation: 'Daughter', city: 'Austin, TX', role: 'Contributor', joined: '2026-09-01' },
-    { id: 'u3', name: 'Mark Reyes', relation: 'Son-in-law', city: 'Austin, TX', role: 'Viewer', joined: '2026-09-15' }
+    { id: 'u0', name: 'Margaret Thompson', relation: 'Herself (the patient)', city: 'Plano, TX', role: 'Owner', joined: '2026-09-01' },
+    { id: 'u1', name: 'David Thompson', relation: 'Son', city: 'Chicago, IL', role: 'Full access', joined: '2026-09-01', grantedBy: 'u0' },
+    { id: 'u2', name: 'Sarah Thompson', relation: 'Daughter', city: 'Austin, TX', role: 'Can add', joined: '2026-09-01', grantedBy: 'u0' },
+    { id: 'u3', name: 'Mark Reyes', relation: 'Son-in-law', city: 'Austin, TX', role: 'View only', joined: '2026-09-15', grantedBy: 'u1' },
+    { id: 'u4', name: 'Dr. Sarah Mitchell', relation: 'Primary care doctor', city: 'Plano, TX', role: 'View only', joined: '2026-12-01', grantedBy: 'u1', expires: '2027-01-10' },
+    { id: 'u5', name: 'Emma Thompson', relation: 'Granddaughter', city: 'Dallas, TX', role: 'View only', joined: '2026-12-10', grantedBy: 'u1', invited: true, contact: 'emma.t@example.com' }
   ],
   currentUser: 'u1',
 
@@ -182,9 +186,10 @@ const SEED = {
   ],
 
   notes: [
-    { id: 't1', date: '2026-11-13', text: 'Potassium recheck at Quest this morning: 4.1, back in normal range. Dr. Mitchell\'s nurse called to confirm. Mom is having a banana every day.', createdBy: 'u2' },
-    { id: 't2', date: '2026-11-24', text: 'Physical therapy started at Plano Physical Therapy, Tue/Thu 10:00 AM, 6 weeks. I drive her on Tuesdays; Mark covers Thursdays.', createdBy: 'u2' },
-    { id: 't3', date: '2026-12-09', text: 'Called Dr. Chen\'s office about the Jan 20 follow-up. They open January bookings on Dec 15. I\'ll call again then.', createdBy: 'u1' }
+    { id: 't1', kind: 'Test result', date: '2026-11-13', text: 'Potassium recheck at Quest this morning: 4.1, back in normal range. Dr. Mitchell\'s nurse called to confirm. Mom is having a banana every day.', createdBy: 'u2' },
+    { id: 't2', kind: 'Appointment or call', date: '2026-11-24', text: 'Physical therapy started at Plano Physical Therapy, Tue/Thu 10:00 AM, 6 weeks. I drive her on Tuesdays; Mark covers Thursdays.', createdBy: 'u2' },
+    { id: 't4', kind: 'Symptom', date: '2026-12-05', text: 'Ankles more swollen in the evenings this week, especially the left. No shortness of breath. Will mention it to Dr. Chen on the 8th.', createdBy: 'u2' },
+    { id: 't3', kind: 'Appointment or call', date: '2026-12-09', text: 'Called Dr. Chen\'s office about the Jan 20 follow-up. They open January bookings on Dec 15. I\'ll call again then.', createdBy: 'u1' }
   ],
 
   // Flag resolutions (computed flags are hidden when resolved/snoozed). One historic resolved flag.
@@ -194,6 +199,7 @@ const SEED = {
 
   packets: [],
   activity: [
+    { at: '2026-12-10T18:30', by: 'u1', text: 'invited Emma Thompson (granddaughter) — view only' },
     { at: '2026-12-09T19:12', by: 'u1', text: 'added a note about booking the Jan 20 follow-up' },
     { at: '2026-12-08T16:35', by: 'u2', text: 'uploaded CVS refill prescription to Dr. Chen visit' },
     { at: '2026-12-08T16:30', by: 'u2', text: 'recorded Dr. Chen visit with a voice note' },
@@ -203,6 +209,7 @@ const SEED = {
     { at: '2026-11-13T10:20', by: 'u2', text: 'resolved flag: potassium recheck done' },
     { at: '2026-10-30T12:20', by: 'u2', text: 'recorded Dr. Mitchell follow-up with a voice note' },
     { at: '2026-10-17T20:10', by: 'u1', text: 'uploaded Quest lab report (HbA1c + lipids)' },
-    { at: '2026-09-28T15:05', by: 'u2', text: 'recorded Dr. Chen (Cardiology) visit' }
+    { at: '2026-09-28T15:05', by: 'u2', text: 'recorded Dr. Chen (Cardiology) visit' },
+    { at: '2026-09-01T10:00', by: 'u0', text: 'shared her timeline with David (full access) and Sarah (can add)' }
   ]
 };
