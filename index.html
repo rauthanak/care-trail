@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>CareTrail — One timeline for your parent's health</title>
-  <meta name="description" content="CareTrail: one shared timeline of an aging parent's health for the whole family. Demo with fictional data.">
+  <title>CareTrail — One health timeline, shared with the people you trust</title>
+  <meta name="description" content="CareTrail: one health timeline that belongs to the person it's about, shared with the people they trust. Demo with fictional data.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231f6f6b'/><path d='M9 22 L14 12 L18 18 L23 9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="banner no-print">Demo data — fictional parent · <button class="linkbtn" data-act="reset">Reset demo data</button></div>
+  <div class="banner no-print">Demo — all data is fictional · <button class="linkbtn" data-act="reset">Reset demo data</button></div>
   <header class="appbar no-print">
-    <a href="#/" class="brand"><span class="logo"></span>CareTrail</a>
-    <span class="tagline">One timeline for your parent's health</span>
+    <a href="#/welcome" class="brand" title="About CareTrail"><span class="logo"></span>CareTrail</a>
+    <span class="tagline">One health timeline, shared with the people you trust</span>
     <nav class="topnav" id="topnav" aria-label="Main"></nav>
     <button class="btn sm addtop" id="addtop" data-act="add"></button>
     <button class="help" id="help" data-act="welcome"></button>
     <a href="#/sharing" class="me" id="me" title="Sharing and who you are viewing as"></a>
   </header>
   <main id="app"></main>
-  <footer class="foot no-print">Demo data only. A CareTrail record belongs to the patient: only people she chooses can see it. CareTrail never sells health data.</footer>
+  <footer class="foot no-print">Demo data only. A CareTrail record belongs to the person it's about: only people they choose can see it. CareTrail never sells health data.</footer>
   <button class="fab no-print" id="fab" data-act="add">Add</button>
   <nav class="tabs no-print" id="tabs" aria-label="Main"></nav>
   <dialog class="sheet" id="sheet" aria-label="Add"></dialog>

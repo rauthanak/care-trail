@@ -253,19 +253,11 @@ function voiceNote(n) {
 }
 const speakBtn = (target, kinds) => `<button type="button" class="btn sm ghost" data-act="dictate" data-target="${target}" ${kinds ? 'data-kinds="1"' : ''}>${icon('mic')} Speak</button>`;
 const disclose = (ic, label, inner, open = false) => `<details class="disclose" ${open ? 'open' : ''}><summary class="btn ghost">${icon(ic)} ${label}</summary><div class="card">${inner}</div></details>`;
-function welcome() {
-  if (localStorage.getItem(WELCOME_KEY)) return '';
-  const first = S.parent.fullName.split(' ')[0];
-  return `<div class="welcome-bar">${icon('help')}<span class="grow"><b>New here?</b> This is ${esc(first)}'s health record. She decides who can see it, and everyone she shares with sees the same timeline.</span>
-    <a class="btn sm ghost" href="#/how">How it works</a><button class="btn sm" data-act="dismiss-welcome">Got it</button></div>`;
-}
-
 /* ---------- views ---------- */
 const views = {
   ''() {
     const p = S.parent, flags = computeFlags(), doctors = [...new Set(S.visits.map(v => v.doctorName))];
-    return `${welcome()}
-    <section class="card pstrip"><span class="avatar lg">${initials(p.fullName)}</span>
+    return `<section class="card pstrip"><span class="avatar lg">${initials(p.fullName)}</span>
       <div class="pname"><h1>${esc(p.fullName)}</h1><div class="muted small">${p.age} · ${esc(p.city)} · ${esc(p.coverage)}</div></div>
       <div class="ptags">${p.conditions.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div>
       <div class="minis"><a href="#/meds"><b>${activeMeds().length}</b> medicines</a><a href="#/docs"><b>${S.documents.length}</b> documents</a><a href="#/sharing"><b>${S.members.filter(hasAccess).length}</b> with access</a><a href="#/profile">Profile ›</a></div></section>
@@ -394,6 +386,25 @@ const views = {
       ${section('clock', 'Recent activity')}<section class="card">${S.activity.slice(0, 10).map(a => `<div class="person"><span class="avatar">${initials(find('members', a.by)?.name || '?')}</span><div><b>${esc(who(a.by))}</b> ${esc(a.text)}<div class="small muted">${fmt(a.at)}</div></div></div>`).join('')}</section></div></div>`;
   },
 
+  welcome() {
+    const card = (ic, t, d) => `<div class="lp-card">${icon(ic)}<div><h3>${t}</h3><p>${d}</p></div></div>`;
+    return `<div class="lp">
+    <section class="lp-hero"><h1>Your health story, or your loved one's, in one place.</h1>
+      <p class="lp-sub">One health timeline that belongs to the person it's about, shared with the people they trust. AI does the paperwork; people stay in control.</p>
+      <div class="row lp-cta"><button class="btn" data-act="enter">Open the demo timeline</button><a class="btn ghost" href="#/how">▶ Watch demo</a></div></section>
+    <section><h2 class="lp-h">The problem</h2><div class="lp-grid three">
+      ${card('doc', 'Scattered', 'Prescriptions in group chats, lab PDFs in someone’s inbox.')}
+      ${card('mic', 'Forgotten', 'What the doctor said is gone minutes after the visit.')}
+      ${card('alert', 'Missed', 'Refills run out, follow-ups go unbooked, trends go unnoticed.')}</div></section>
+    <section><h2 class="lp-h">What CareTrail does</h2><div class="lp-grid four">
+      ${card('mic', 'Capture by voice', 'Say what happened; AI fills in the details.')}
+      ${card('spark', 'AI organises it', 'Takeaways, lab values and updates you confirm.')}
+      ${card('alert', 'Alerts you early', 'Refills, unbooked follow-ups, worsening trends.')}
+      ${card('family', 'Shared on your terms', 'The person decides who sees it.')}</div></section>
+    <section class="lp-for"><span class="lp-h">For anyone you care for</span>${['An aging parent', 'A child with asthma', 'A partner after surgery', 'Yourself'].map(x => `<span class="tag">${x}</span>`).join('')}</section>
+    <p class="lp-trust">The person owns their record · AI suggests, people confirm · No diagnosis or medical advice · Demo data is fictional</p></div>`;
+  },
+
   how() {
     const first = owner().name.split(' ')[0];
     const steps = [
@@ -491,15 +502,15 @@ function packetDoc(p) {
 const notFound = () => `<div class="empty">That item no longer exists. <a href="#/">Back to timeline</a></div>`;
 
 /* ---------- router ---------- */
-const TAB_OF = { visit: '', add: '', edit: '', flags: '', profile: '', doc: 'docs', family: 'sharing' };
+const TAB_OF = { visit: '', add: '', edit: '', flags: '', profile: '', doc: 'docs', family: 'sharing', welcome: null };
 views.family = views.sharing;
 function render() {
   const [name = '', id] = location.hash.replace(/^#\/?/, '').split('/');
   const view = views[name] || views[''];
-  document.getElementById('app').innerHTML = view(id);
+  document.getElementById('app').innerHTML = view(id); document.body.dataset.page = name;
   const tab = name in TAB_OF ? TAB_OF[name] : name;
   document.querySelectorAll('#tabs a, #topnav a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  document.getElementById('fab').style.display = document.getElementById('addtop').style.display = canEdit() && !['add', 'edit', 'packet'].includes(name) ? '' : 'none';
+  document.getElementById('fab').style.display = document.getElementById('addtop').style.display = canEdit() && !['add', 'edit', 'packet', 'welcome'].includes(name) ? '' : 'none';
   const fl = document.querySelector('.flash'); if (fl) { setTimeout(() => fl.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); ui.flash = null; }
   document.getElementById('me').innerHTML = `<span class="avatar">${initials(me().name)}</span><span>${esc(me().name.split(' ')[0])} · ${me().role}</span>`;
 }
@@ -713,8 +724,8 @@ const actions = {
   record: el => { const form = el.closest('form'); let stopLive = () => ''; recordToggle(el, `${icon('mic')} Record again`, () => { form.transcript.value = ''; stopLive = liveCaption(form.transcript); aiStatus(form, 'working', 'Recording… the transcript fills in live below. Tap Stop when the doctor is done.'); }, url => { stopLive(); form.recorded.value = url; aiTranscribe(form); }); },
   ai: el => aiTranscribe(el.closest('form')),
   print: () => window.print(),
-  'dismiss-welcome': () => { localStorage.setItem(WELCOME_KEY, '1'); render(); },
   welcome: () => { location.hash = '#/how'; },
+  enter: () => { localStorage.setItem(WELCOME_KEY, '1'); location.hash = '#/'; },
   medview: el => { ui.medView = el.dataset.v; render(); },
   'add-q': el => { const t = el.form.elements.questions; t.value = [t.value.trim(), el.dataset.v].filter(Boolean).join('\n'); el.remove(); },
   dictate: el => dictate(el),
@@ -849,4 +860,6 @@ document.addEventListener('change', e => {
 
 // Closing the Add overlay stops any recording and live captions.
 sheet().addEventListener('close', () => { if (rec) { rec.cancelled = true; rec.stop(); } if (liveSR) { try { liveSR.stop(); } catch (e) {} liveSR = null; } });
+// First visit lands on the story; after that, straight to the timeline.
+if (!location.hash && !localStorage.getItem(WELCOME_KEY)) location.hash = '#/welcome';
 render();

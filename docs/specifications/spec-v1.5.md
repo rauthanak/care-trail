@@ -15,3 +15,6 @@ Base: spec v1.4. Changes (no clutter: each addition replaces or folds into an ex
 
 ## Addendum (12:55) — Documents: trends
 10. Documents page opens with **Trends**: one card per lab test measured ≥ 2 times across all reports (seeded + uploaded): latest value with High/Low/In range, direction vs previous reading, trend chart with normal range, link to latest report. Ordered out-of-range first. Derived from the record on every render, so each new lab upload revises the trends; cards affected by the newest upload get a "New result" badge and highlight. Non-numeric reports (imaging, ECG, prescriptions) have nothing to trend.
+
+## Addendum (13:25) — Landing page
+11. `#/welcome`: short landing page that sets the context before the product: promise, problem (scattered / forgotten / missed), what it does (4 steps), who it's for (anyone: a parent, a child, a partner, yourself), trust line, CTAs "Open the demo timeline" and "Watch the 3-minute demo" (→ How it works). First visit (no hash, not seen) lands here; the CareTrail logo always links here. Replaces the timeline's "New here?" bar.
