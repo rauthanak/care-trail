@@ -17,7 +17,12 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-A plain static server runs everything except AI transcription. The app tells the user and falls back to typing. To run the AI server locally: `npx vercel dev` with `OPENAI_API_KEY` in `.env.local`, which is gitignored.
+A plain static server runs everything except the AI features. The app tells the user and falls back to typing. To run with AI locally:
+
+```bash
+echo 'OPENAI_API_KEY=sk-...' > .env.local   # gitignored
+node dev-server.js                          # http://localhost:3000 (static + /api/*), no dependencies
+```
 
 ## Deploy (Vercel)
 
@@ -41,7 +46,13 @@ The key lives only in Vercel and is read only by `api/transcribe.js` on the serv
 1. **Speech to text** with OpenAI `gpt-transcribe`. It passes the parent's drug names and doctors' names as `keywords` so names like *amlodipine* come out right.
 2. **Three takeaways** (What changed / What to do next / What to watch for) from an OpenAI chat model in JSON mode. The prompt only summarises what the doctor said: no advice, no diagnosis, and an empty field when something isn't mentioned.
 
+3. **Suggested record updates** from the same transcript: doctor's comments, outcome, next steps, follow-up date, and medicine changes (dose changed / stopped / started, matched to the current list). Each one is shown with a tick box (old → new). Only the ticked ones are applied when the family saves, and Undo reverts them.
+
 The family **reviews and edits** the AI output before saving. Saved notes show an "AI · reviewed" badge. If the server or key is missing, the UI says so and the family can type instead.
+
+## AI document reading (`api/document.js`)
+
+Uploading a photo or PDF of a lab report, prescription or scan sends it to an OpenAI vision model, which returns the type, title, date, source, **every lab result** (value, range, H/L flag) or prescription lines, a **plain-language summary that compares with earlier results**, and questions to ask the doctor. The form fills in for review. Saved results feed the flag rules, so a second abnormal value **raises a "Needs attention" flag automatically**. Lab tables show a "Last time" column. Shared helpers live in `api/_openai.js` (the leading underscore keeps it from becoming a route).
 
 ## What's in the demo
 
@@ -81,7 +92,8 @@ The app's "today" is fixed at **Dec 11, 2026** (`DEMO_TODAY` in `seed.js`), so t
   - completed visit with no summary → **Low**
   - no visit in 90+ days → **Low**
 - **`styles.css`**: mobile-first styles plus a print stylesheet for the packet.
-- **`api/transcribe.js`**: Vercel serverless function for AI voice notes (see above).
+- **`api/`**: Vercel serverless functions: `transcribe.js` (voice notes), `document.js` (reports), `_openai.js` (shared helpers).
+- **`dev-server.js`**: local server for testing the functions with `.env.local`.
 - **`audio/`**: voice notes generated with macOS text-to-speech from the seeded transcripts.
 - **Uploads**: images are compressed and stored as data URLs, so they survive a refresh. In-app recording uses `MediaRecorder` and needs HTTPS or localhost.
 - **Reset demo data**: the button in the top banner restores the seed.
@@ -95,6 +107,6 @@ The app's "today" is fixed at **Dec 11, 2026** (`DEMO_TODAY` in `seed.js`), so t
 
 ## Docs
 
-- Specs: `docs/specifications/spec-v1.1.md` (seed fixes, demo clock, scope) → `spec-v1.2.md` (AI server)
-- Design: `docs/design/design-v1.md` (visual direction) → `design-v2.md` (usability pass, Don Norman principles)
-- Plans: `docs/implementation-plan/plan-v1.md` → `plan-v2.md`. **Next:** React + TypeScript port after the pitch.
+- Specs: `docs/specifications/spec-v1.1.md` (seed fixes, demo clock, scope) → `spec-v1.2.md` (AI server) → `spec-v1.3.md` (AI suggestions + document reading)
+- Design: `docs/design/design-v1.md` (visual direction) → `design-v2.md` (usability pass, Don Norman principles) → `design-v3.md` (desktop layout, timeline rail, AI review pattern)
+- Plans: `docs/implementation-plan/plan-v1.md` → `plan-v2.md` → `plan-v3.md`. **Next:** React + TypeScript port after the pitch.

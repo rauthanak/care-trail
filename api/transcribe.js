@@ -1,67 +1,44 @@
-// Vercel serverless function: POST /api/transcribe
-// Body (JSON): { audio: "data:audio/...;base64,...", filename, context: { doctor, specialty, date, medications: [], doctors: [] } }
-// Returns: { transcript, takeaways: { changed, next, watch } }
-// The OpenAI key lives only in Vercel env vars (OPENAI_API_KEY) and never reaches the browser.
+// POST /api/transcribe — audio → transcript → takeaways + suggested record updates (family confirms before anything changes).
+// Body: { audio: dataURL, filename, context: { doctor, specialty, date, today, medications: [{name, dose, frequency, status}], doctors: [] } }
+const { call, chatJSON, parseDataUrl, guard, models, SAFETY } = require('./_openai');
 
-const TRANSCRIBE_MODEL = process.env.OPENAI_TRANSCRIBE_MODEL || 'gpt-transcribe';
-const SUMMARY_MODEL = process.env.OPENAI_MODEL || 'gpt-4.1';
-const OPENAI = 'https://api.openai.com/v1';
-
-const SYSTEM = `You summarise a recording of a doctor's consultation for the patient's family.
-Return JSON: {"changed": string, "next": string, "watch": string}.
-- changed: what changed at this visit (doses, new or stopped medicines, new findings).
-- next: what the family must do next, with dates if the doctor gave them.
-- watch: symptoms or numbers the doctor said to watch for, and when to call.
-Rules: use only what is said in the transcript. Never add advice, diagnoses or facts that are not in it.
-If something is not mentioned, use an empty string. Plain language, at most 2 short sentences per field.`;
-
-async function openai(path, init) {
-  const r = await fetch(OPENAI + path, { ...init, headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, ...(init.headers || {}) } });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error?.message || `OpenAI error ${r.status}`);
-  return body;
-}
+const SYSTEM = `You turn a recording of a doctor's consultation into notes for the patient's family. ${SAFETY}
+Return JSON exactly in this shape:
+{"takeaways":{"changed":"","next":"","watch":""},
+ "visit":{"doctorComments":"","outcome":"","nextSteps":"","followUpDate":""},
+ "medChanges":[{"name":"","change":"dose changed|started|stopped","newDose":"","reason":""}]}
+- takeaways.changed: what changed (doses, new/stopped medicines, findings). next: what the family must do, with dates. watch: symptoms/numbers to watch and when to call. Max 2 short sentences each.
+- visit.doctorComments: 2–4 sentences of what the doctor said. outcome: one line. nextSteps: one line.
+- visit.followUpDate: YYYY-MM-DD only if the doctor gave a date for the next visit; resolve relative dates from the visit date. Otherwise "".
+- medChanges: only changes the doctor actually made. Use the medicine name as written in the current list when it is the same medicine. Empty array if none.
+Use "" for anything not mentioned.`;
 
 module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: 'AI transcription is not configured yet (OPENAI_API_KEY missing).' });
-
+  if (!guard(req, res)) return;
   const { audio, filename = 'voice-note.webm', context = {} } = req.body || {};
-  const m = /^data:([^;]+);base64,(.+)$/.exec(audio || '');
-  if (!m) return res.status(400).json({ error: 'Send audio as a base64 data URL.' });
-
+  const a = parseDataUrl(audio);
+  if (!a) return res.status(400).json({ error: 'Send audio as a base64 data URL.' });
   try {
-    // 1. Speech to text
     const form = new FormData();
-    form.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: m[1] }), filename);
-    form.append('model', TRANSCRIBE_MODEL);
+    form.append('file', new Blob([Buffer.from(a.b64, 'base64')], { type: a.mime }), filename);
+    form.append('model', models().transcribe);
     form.append('prompt', `Doctor's consultation${context.doctor ? ` with ${context.doctor}` : ''}${context.specialty ? ` (${context.specialty})` : ''} about an elderly patient.`);
-    [...(context.medications || []), ...(context.doctors || [])].slice(0, 40).forEach(k => form.append('keywords', k));
-    const { text: transcript = '' } = await openai('/audio/transcriptions', { method: 'POST', body: form });
+    [...(context.medications || []).map(m => m.name), ...(context.doctors || [])].slice(0, 40).forEach(k => form.append('keywords', k));
+    const { text: transcript = '' } = await call('/audio/transcriptions', { method: 'POST', body: form });
 
-    // 2. Three takeaways (summary only — no advice)
-    let takeaways = { changed: '', next: '', watch: '' };
+    let ai = {};
     if (transcript.trim()) {
-      const out = await openai('/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: SUMMARY_MODEL,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: SYSTEM },
-            { role: 'user', content: `Visit: ${context.doctor || 'unknown doctor'}, ${context.specialty || ''}, ${context.date || ''}.\nTranscript:\n${transcript}` }
-          ]
-        })
-      });
-      const parsed = JSON.parse(out.choices?.[0]?.message?.content || '{}');
-      takeaways = { changed: parsed.changed || '', next: parsed.next || '', watch: parsed.watch || '' };
+      const meds = (context.medications || []).map(m => `- ${m.name} ${m.dose}, ${m.frequency} (${m.status})`).join('\n');
+      ai = await chatJSON(SYSTEM, `Visit: ${context.doctor || 'unknown'} (${context.specialty || ''}) on ${context.date || 'unknown date'}. Today: ${context.today || ''}.\nCurrent medicines:\n${meds || '- none listed'}\n\nTranscript:\n${transcript}`);
     }
-    res.status(200).json({ transcript, takeaways, models: { transcribe: TRANSCRIBE_MODEL, summary: SUMMARY_MODEL } });
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
+    const t = ai.takeaways || {}, v = ai.visit || {};
+    res.status(200).json({
+      transcript,
+      takeaways: { changed: t.changed || '', next: t.next || '', watch: t.watch || '' },
+      visit: { doctorComments: v.doctorComments || '', outcome: v.outcome || '', nextSteps: v.nextSteps || '', followUpDate: /^\d{4}-\d{2}-\d{2}$/.test(v.followUpDate || '') ? v.followUpDate : '' },
+      medChanges: Array.isArray(ai.medChanges) ? ai.medChanges.filter(c => c && c.name) : [],
+      models: models()
+    });
+  } catch (e) { res.status(502).json({ error: e.message }); }
 };
-
-// Allow base64 audio up to Vercel's request limit.
 module.exports.config = { api: { bodyParser: { sizeLimit: '4.5mb' } } };
