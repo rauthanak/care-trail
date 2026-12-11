@@ -13,18 +13,13 @@
   <header class="appbar no-print">
     <a href="#/" class="brand"><span class="logo"></span>CareTrail</a>
     <span class="tagline">One timeline for your parent's health</span>
-    <a href="#/family" class="me" id="me"></a>
+    <button class="help" id="help" data-act="welcome"></button>
+    <a href="#/family" class="me" id="me" title="Switch who you are viewing as"></a>
   </header>
   <main id="app"></main>
   <footer class="foot no-print">Demo data only. CareTrail never sells health data; family records are private to the family.</footer>
-  <a href="#/add" class="fab no-print" id="fab">+ Add visit</a>
-  <nav class="tabs no-print" id="tabs">
-    <a href="#/" data-tab="">Timeline</a>
-    <a href="#/meds" data-tab="meds">Meds</a>
-    <a href="#/docs" data-tab="docs">Docs</a>
-    <a href="#/packet" data-tab="packet">Packet</a>
-    <a href="#/family" data-tab="family">Family</a>
-  </nav>
+  <a href="#/add" class="fab no-print" id="fab">Add visit</a>
+  <nav class="tabs no-print" id="tabs" aria-label="Main"></nav>
   <div class="toast" id="toast"></div>
   <script src="seed.js"></script>
   <script src="app.js"></script>

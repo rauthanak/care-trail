@@ -1,5 +1,5 @@
-// CareTrail — single-file app: state + router + views. Data is fictional demo data (seed.js).
-const KEY = 'caretrail-v1';
+// CareTrail — state + router + views. Demo data is fictional (seed.js). AI voice notes via /api/transcribe.
+const KEY = 'caretrail-v1', WELCOME_KEY = 'caretrail-welcome-dismissed';
 let S = load();
 const ui = { type: 'All', doctor: '', q: '', docType: 'All', docSort: 'desc' };
 
@@ -12,8 +12,15 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('Browser storage is full — this change will not survive a refresh.'); }
 }
+const snapshot = () => JSON.stringify(S);
 function log(text) { S.activity.unshift({ at: nowStamp(), by: S.currentUser, text }); }
-function commit(text, hash) { if (text) log(text); save(); hash && location.hash !== hash ? (location.hash = hash) : render(); }
+// Save, log, navigate/re-render, and optionally offer Undo (restores the snapshot taken before the change).
+function commit({ text, hash, msg, undo } = {}) {
+  if (text) log(text);
+  save();
+  hash && location.hash !== hash ? (location.hash = hash) : render();
+  if (msg) toast(msg, undo);
+}
 
 /* ---------- helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,11 +40,15 @@ const canEdit = () => me().role !== 'Viewer';
 const activeMeds = () => S.medications.filter(m => m.status !== 'Stopped');
 const docsOf = vid => S.documents.filter(d => d.visitId === vid);
 const notesOf = vid => S.voiceNotes.filter(n => n.visitId === vid);
+const changesOf = vid => S.medChanges.filter(c => c.visitId === vid);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`;
 const opts = (list, sel) => list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
-const field = (label, name, val = '', type = 'text', cls = '') => `<div class="${cls}"><label>${label}</label>${type === 'textarea' ? `<textarea name="${name}">${esc(val)}</textarea>` : `<input type="${type}" name="${name}" value="${esc(val)}">`}</div>`;
+let fid = 0;
+const field = (label, name, val = '', type = 'text', cls = '', extra = '') => { const id = 'f' + ++fid; return `<div class="${cls}"><label for="${id}">${label}</label>${type === 'textarea' ? `<textarea id="${id}" name="${name}" ${extra}>${esc(val)}</textarea>` : `<input id="${id}" type="${type}" name="${name}" value="${esc(val)}" ${extra}>`}</div>`; };
 const visitLink = v => v ? `<a href="#/visit/${v.id}">${esc(v.doctorName)} · ${fmt(v.date)}</a>` : '<span class="muted">—</span>';
-function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
+const back = (href, label) => `<a class="back" href="${href}">${icon('back')} ${label}</a>`;
+const section = (ic, title, extra = '') => `<div class="sec-h"><h2>${icon(ic)} ${title}</h2>${extra}</div>`;
 const readFile = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
 function compressImage(file) {
   return new Promise(res => {
@@ -50,6 +61,30 @@ function compressImage(file) {
     readFile(file).then(u => (img.src = u));
   });
 }
+function toast(msg, undoSnapshot) {
+  const t = document.getElementById('toast');
+  t.innerHTML = esc(msg) + (undoSnapshot ? ' <button class="linkbtn" data-act="undo">Undo</button>' : '');
+  t._undo = undoSnapshot; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), undoSnapshot ? 6000 : 2600);
+}
+
+/* ---------- icons (signifiers) ---------- */
+const ICONS = {
+  visit: '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a4 4 0 0 0 8 0v-2"/><circle cx="19" cy="12" r="2"/>',
+  lab: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  med: '<rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
+  note: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  packet: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+  family: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.3 0 4 1.6 4.5 4.5"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  clip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
+  spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>'
+};
+const icon = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
 /* ---------- flags (computed from the record, §7.6) ---------- */
 const SEV = { High: 0, Medium: 1, Low: 2 };
@@ -60,17 +95,17 @@ function computeFlags() {
     const days = daysUntil(v.followUpDate);
     if (booked || days > 60) return;
     f.push(days < 0
-      ? { key: 'fu-' + v.id, severity: 'High', title: `Follow-up with ${v.doctorName} overdue since ${fmt(v.followUpDate)}`, why: `${v.specialty} asked to see her again; no follow-up visit is recorded.`, action: 'Book the follow-up and add it as a scheduled visit.', href: `#/visit/${v.id}` }
-      : { key: 'fu-' + v.id, severity: 'High', title: `${v.specialty} follow-up due ${fmt(v.followUpDate)} — not booked`, why: `${v.doctorName} asked to see her in ${days} days; no appointment is recorded yet.`, action: 'Call the office to book, then add it as a scheduled visit.', href: `#/visit/${v.id}` });
+      ? { key: 'fu-' + v.id, severity: 'High', title: `Follow-up with ${v.doctorName} overdue since ${fmt(v.followUpDate)}`, why: `${v.specialty} asked to see her again; no follow-up visit is recorded.`, action: 'Book the follow-up, then add it as an upcoming visit.', href: `#/visit/${v.id}` }
+      : { key: 'fu-' + v.id, severity: 'High', title: `${v.specialty} follow-up due ${fmt(v.followUpDate)} — not booked`, why: `${v.doctorName} asked to see her in ${days} days; no appointment is recorded yet.`, action: 'Call the office to book, then add it as an upcoming visit.', href: `#/visit/${v.id}` });
   });
   S.medications.filter(m => m.status !== 'Stopped' && m.perDay > 0).forEach(m => {
     const days = Math.floor(m.tabletsRemaining / m.perDay);
-    if (days <= 7) f.push({ key: `refill-${m.id}-${m.tabletsRemaining}`, severity: 'Medium', title: `${m.name} refill: ~${days} days left`, why: `${m.tabletsRemaining} tablets remaining at ${m.perDay}/day. Running out of ${m.purpose.toLowerCase()} medicine is risky.`, action: 'Pick up the refill at the pharmacy, then update the tablet count.', href: '#/meds' });
+    if (days <= 7) f.push({ key: `refill-${m.id}-${m.tabletsRemaining}`, severity: 'Medium', title: `${m.name} refill: ~${days} days left`, why: `${m.tabletsRemaining} tablets remaining at ${m.perDay}/day. Running out of ${m.purpose.toLowerCase()} medicine is risky.`, action: 'Pick up the refill, then update the tablet count on Medicines.', href: '#/meds' });
   });
   const labs = S.documents.filter(d => d.results).sort((a, b) => a.date.localeCompare(b.date));
   [...new Set(labs.flatMap(d => d.results.map(r => r.test)))].forEach(test => {
     const hits = labs.map(d => ({ d, r: d.results.find(r => r.test === test) })).filter(x => x.r).slice(-2);
-    if (hits.length === 2 && hits.every(x => x.r.flag)) f.push({ key: `trend-${test}-${hits[1].d.id}`, severity: 'Medium', title: `${test} abnormal twice: ${hits[0].r.value} → ${hits[1].r.value}`, why: `Flagged in both ${fmt(hits[0].d.date)} and ${fmt(hits[1].d.date)} reports.`, action: 'Raise it at the next visit; ask when to recheck.', href: `#/doc/${hits[1].d.id}` });
+    if (hits.length === 2 && hits.every(x => x.r.flag)) f.push({ key: `trend-${test}-${hits[1].d.id}`, severity: 'Medium', title: `${test} abnormal twice: ${hits[0].r.value} → ${hits[1].r.value}`, why: `Flagged in both the ${fmt(hits[0].d.date)} and ${fmt(hits[1].d.date)} reports.`, action: 'Raise it at the next visit; ask when to recheck.', href: `#/doc/${hits[1].d.id}` });
   });
   S.visits.filter(v => v.status === 'Completed' && !v.doctorComments && !v.outcome).forEach(v =>
     f.push({ key: 'nosum-' + v.id, severity: 'Low', title: `${v.doctorName} visit (${fmt(v.date)}) has no summary`, why: 'Without the doctor\'s comments, the family can\'t see what was decided.', action: 'Add the doctor\'s comments or a voice note.', href: `#/visit/${v.id}` }));
@@ -80,100 +115,117 @@ function computeFlags() {
     .sort((a, b) => SEV[a.severity] - SEV[b.severity]);
 }
 
-/* ---------- timeline events ---------- */
-const TYPES = { visit: 'Visit', lab: 'Lab', doc: 'Document', med: 'Medication', note: 'Note' };
-const FILTERS = { All: null, Visits: ['visit'], 'Labs & reports': ['lab', 'doc'], Medications: ['med'], Notes: ['note'] };
+/* ---------- timeline ---------- */
+const TYPES = { visit: 'Visit', lab: 'Lab', doc: 'Document', med: 'Medicine', note: 'Note' };
+const FILTERS = { All: [null, null], Visits: [['visit'], 'visit'], 'Labs & reports': [['lab', 'doc'], 'lab'], Medicines: [['med'], 'med'], Notes: [['note'], 'note'] };
 function events() {
   const ev = [];
-  S.visits.forEach(v => ev.push({ type: v.specialty === 'Lab draw' ? 'lab' : 'visit', date: v.date, title: `${v.doctorName} · ${v.specialty}`, sum: v.status === 'Completed' ? (v.outcome || v.purpose) : v.purpose, status: v.status, by: v.createdBy, href: `#/visit/${v.id}`, doctor: v.doctorName, text: [v.purpose, v.clinic, v.doctorComments, v.nextSteps, ...notesOf(v.id).map(n => n.transcript)].join(' ') }));
-  S.documents.forEach(d => { const v = find('visits', d.visitId); ev.push({ type: 'doc', date: d.date, title: `${d.type}: ${d.title}`, sum: v ? `Attached to ${v.doctorName} visit` : (d.source || 'Uploaded to timeline'), by: d.uploadedBy, href: `#/doc/${d.id}`, doctor: v?.doctorName, text: [d.source, ...(d.results || []).map(r => r.test), ...(d.items || []), d.findings].join(' ') }); });
+  S.visits.forEach(v => {
+    const n = notesOf(v.id).length, d = docsOf(v.id).length, c = changesOf(v.id).length;
+    ev.push({ type: v.specialty === 'Lab draw' ? 'lab' : 'visit', date: v.date, title: `${v.doctorName} · ${v.specialty}`, sum: v.status === 'Completed' ? (v.outcome || v.purpose) : v.purpose, status: v.status, by: v.createdBy, href: `#/visit/${v.id}`, doctor: v.doctorName,
+      attach: [n && `${icon('mic')} Voice note`, d && `${icon('clip')} ${plural(d, 'document')}`, c && `${icon('med')} ${plural(c, 'medicine change')}`].filter(Boolean),
+      text: [v.purpose, v.clinic, v.doctorComments, v.nextSteps, ...notesOf(v.id).map(x => x.transcript), ...docsOf(v.id).map(x => x.title)].join(' ') });
+  });
+  S.documents.forEach(d => { const v = find('visits', d.visitId); ev.push({ type: 'doc', attached: !!v, date: d.date, title: `${d.type}: ${d.title}`, sum: v ? `From the ${v.doctorName} visit` : (d.source || 'Uploaded to timeline'), by: d.uploadedBy, href: `#/doc/${d.id}`, doctor: v?.doctorName, text: [d.source, ...(d.results || []).map(r => r.test), ...(d.items || []), d.findings].join(' ') }); });
   S.medChanges.forEach(c => { const m = find('medications', c.medicationId), v = find('visits', c.visitId); ev.push({ type: 'med', date: c.date, title: `${m.name}: ${c.kind.toLowerCase()}`, sum: `${c.oldDose ? c.oldDose + ' → ' : ''}${c.newDose} — ${c.reason}`, by: v?.createdBy, href: '#/meds', doctor: v?.doctorName, text: m.purpose }); });
   S.notes.forEach(n => ev.push({ type: 'note', date: n.date, title: 'Family note', sum: n.text, by: n.createdBy, text: '' }));
   return ev.sort((a, b) => b.date.localeCompare(a.date));
 }
 function entry(e) {
-  const tag = e.href ? 'a' : 'div', badge = e.status && e.status !== 'Completed' ? ' ' + pill(e.status === 'Scheduled' ? 'ok' : 'neutral', e.status === 'Scheduled' ? 'Upcoming' : e.status) : '';
-  return `<${tag} class="entry t-${e.type}" ${e.href ? `href="${e.href}"` : ''}><span class="dot"></span><div class="entry-body">
+  const tag = e.href ? 'a' : 'div';
+  const badge = e.status && e.status !== 'Completed' ? ' ' + pill(e.status === 'Scheduled' ? 'ok' : 'neutral', e.status === 'Scheduled' ? 'Upcoming' : e.status) : '';
+  return `<${tag} class="entry t-${e.type}" ${e.href ? `href="${e.href}"` : ''}><span class="eicon">${icon(e.type)}</span><div class="entry-body">
     <div class="entry-top"><span class="type">${TYPES[e.type]}${badge}</span><span class="muted">${fmt(e.date)}</span></div>
     <div class="entry-title">${esc(e.title)}</div><div class="entry-sum">${esc(e.sum)}</div>
-    ${e.by ? `<div class="by">Added by ${esc(who(e.by))}</div>` : ''}</div></${tag}>`;
+    ${e.attach?.length ? `<div class="attach">${e.attach.join('')}</div>` : ''}
+    ${e.by ? `<div class="by">Added by ${esc(who(e.by))}</div>` : ''}</div>${e.href ? icon('chev', 'chev') : ''}</${tag}>`;
 }
 function feed() {
-  const q = ui.q.trim().toLowerCase(), types = FILTERS[ui.type];
-  const list = events().filter(e => (!types || types.includes(e.type)) && (!ui.doctor || e.doctor === ui.doctor) && (!q || [e.title, e.sum, e.doctor, e.text].join(' ').toLowerCase().includes(q)));
-  if (!list.length) return `<div class="empty">Nothing matches${q ? ` “${esc(ui.q)}”` : ''}.</div>`;
+  const q = ui.q.trim().toLowerCase(), [types] = FILTERS[ui.type];
+  // Documents attached to a visit are shown inside that visit, except when looking for labs/reports or searching.
+  const showAttached = ui.type === 'Labs & reports' || q;
+  const list = events().filter(e => (!types || types.includes(e.type)) && (showAttached || !e.attached) && (!ui.doctor || e.doctor === ui.doctor) && (!q || [e.title, e.sum, e.doctor, e.text].join(' ').toLowerCase().includes(q)));
+  if (!list.length) return `<div class="empty">Nothing matches${q ? ` “${esc(ui.q)}”` : ''}. <button class="linkbtn dark" data-act="clear-filters">Clear filters</button></div>`;
   let cur = '', out = '';
   list.forEach(e => { const m = monthOf(e.date); if (m !== cur) { cur = m; out += `<div class="month">${m}</div>`; } out += entry(e); });
   return out;
 }
 
 /* ---------- shared pieces ---------- */
-function flagBadges(flags) {
-  const c = flags.reduce((a, f) => (a[f.severity] = (a[f.severity] || 0) + 1, a), {});
-  return Object.keys(SEV).filter(k => c[k]).map(k => pill(k, `${c[k]} ${k}`)).join(' ') || pill('ok', 'All clear');
-}
-function flagRow(f, actions) {
-  return `<div class="flag-row">${pill(f.severity, f.severity)}<div style="flex:1"><a href="${f.href}"><b>${esc(f.title)}</b></a>
-    <div class="small muted">${esc(f.why)}</div><div class="small"><b style="display:inline">Suggested:</b> ${esc(f.action)}</div>
-    ${actions && canEdit() ? `<div class="flag-actions"><button class="btn sm" data-act="flag-done" data-k="${f.key}">Mark done</button><button class="btn sm ghost" data-act="flag-snooze" data-k="${f.key}" data-v="7">Snooze 7d</button><button class="btn sm ghost" data-act="flag-snooze" data-k="${f.key}" data-v="30">Snooze 30d</button></div>` : ''}</div></div>`;
+function flagRow(f, full) {
+  const acts = full && canEdit() ? `<div class="flag-actions" id="fa-${f.key}"><button class="btn sm" data-act="flag-done" data-k="${f.key}">Mark done</button><button class="btn sm ghost" data-act="flag-snooze" data-k="${f.key}" data-v="7">Snooze 7 days</button><button class="btn sm ghost" data-act="flag-snooze" data-k="${f.key}" data-v="30">Snooze 30 days</button></div>` : '';
+  const body = `${pill(f.severity, f.severity)}<div class="grow"><b>${esc(f.title)}</b><div class="small muted">${esc(f.why)}</div><div class="small"><b class="inline">What to do:</b> ${esc(f.action)}</div>${acts}</div>`;
+  return full ? `<div class="flag-row">${body}<a class="btn sm ghost" href="${f.href}">Open</a></div>` : `<a class="flag-row" href="${f.href}">${body}${icon('chev', 'chev')}</a>`;
 }
 function docPaper(d) {
   if (d.fileUrl) return d.fileUrl.startsWith('data:image') ? `<div class="paper"><img src="${d.fileUrl}" alt="${esc(d.title)}"></div>` : `<div class="paper"><b>${esc(d.title)}</b><p><a href="${d.fileUrl}" target="_blank" download="${esc(d.title)}.pdf">Open PDF</a></p></div>`;
+  const xray = /x-ray/i.test(d.title);
   const body = d.results ? `<table><tr><th>Test</th><th>Result</th><th>Reference</th><th></th></tr>${d.results.map(r => `<tr><td>${esc(r.test)}</td><td class="${r.flag}">${esc(r.value)}</td><td>${esc(r.range)}</td><td class="${r.flag}">${r.flag}</td></tr>`).join('')}</table>`
-    : d.items ? `<p style="font-size:26px;font-family:Georgia">℞</p><ul class="clean">${d.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul><p class="small muted">Prescriber: ${esc(d.source)}</p>`
-    : `<div class="${/x-ray/i.test(d.title) ? 'film' : 'ecg'}"></div><p><b>Findings:</b> ${esc(d.findings)}</p>`;
-  return `<div class="paper ${/x-ray/i.test(d.title) ? 'xray' : ''}"><span class="stamp">DEMO</span><div class="small muted">${esc(d.source)}</div><b>${esc(d.title)}</b>
+    : d.items ? `<p class="rx">℞</p><ul class="clean">${d.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul><p class="small muted">Prescriber: ${esc(d.source)}</p>`
+    : `<div class="${xray ? 'film' : 'ecg'}"></div><p><b>Findings:</b> ${esc(d.findings)}</p>`;
+  return `<div class="paper ${xray ? 'xray' : ''}"><span class="stamp">DEMO</span><div class="small muted">${esc(d.source)}</div><b>${esc(d.title)}</b>
     <div class="small">Patient: ${esc(S.parent.fullName)} · DOB ${fmt(S.parent.dob)} · ${fmt(d.date)}</div>${body}</div>`;
 }
 const docCard = d => `<a class="doccard" href="#/doc/${d.id}"><div class="thumb">${docPaper(d)}</div><div class="meta"><b>${esc(d.title)}</b><div class="muted">${esc(d.type)} · ${fmt(d.date)}</div></div></a>`;
 function voiceNote(n) {
   const t = n.takeaways || {};
-  return `<div class="voice"><div class="between"><h3>${esc(n.title)}</h3><span class="small muted">Recorded by ${esc(who(n.recordedBy))} · ${fmt(n.recordedAt)}</span></div>
+  return `<div class="voice"><div class="between"><h3>${icon('mic')} ${esc(n.title)}</h3><span class="small muted">Recorded by ${esc(who(n.recordedBy))} · ${fmt(n.recordedAt)}</span></div>
     ${n.audioUrl ? `<audio controls preload="metadata" src="${n.audioUrl}" id="a-${n.id}"></audio>
-    <div class="row"><button class="btn sm ghost speed on" data-act="speed" data-id="a-${n.id}" data-v="1">1x</button><button class="btn sm ghost speed" data-act="speed" data-id="a-${n.id}" data-v="1.5">1.5x</button><a class="btn sm ghost" href="${n.audioUrl}" download="${esc(n.title)}">Download</a></div>` : ''}
-    <div class="grid2"><div><h4>Transcript</h4><div class="transcript">${n.transcript ? esc(n.transcript) : '<span class="muted">No transcript yet. Automatic transcription arrives in v2.</span>'}</div></div>
-    <div><h4>Three takeaways</h4>${[['What changed', t.changed], ['What to do next', t.next], ['What to watch for', t.watch]].map(([k, v]) => `<div class="take"><b>${k}</b>${v ? esc(v) : '<span class="muted">—</span>'}</div>`).join('')}</div></div></div>`;
+    <div class="row"><span class="small muted">Speed</span><button class="btn sm ghost speed on" data-act="speed" data-id="a-${n.id}" data-v="1">1x</button><button class="btn sm ghost speed" data-act="speed" data-id="a-${n.id}" data-v="1.5">1.5x</button><a class="btn sm ghost" href="${n.audioUrl}" download="${esc(n.title)}">Download</a></div>` : ''}
+    <div class="grid2"><div><h4>Three takeaways ${n.ai ? pill('ok', 'AI · reviewed') : ''}</h4>${[['What changed', t.changed], ['What to do next', t.next], ['What to watch for', t.watch]].map(([k, v]) => `<div class="take"><b>${k}</b>${v ? esc(v) : '<span class="muted">—</span>'}</div>`).join('')}</div>
+    <div><h4>What the doctor said (transcript)</h4><div class="transcript">${n.transcript ? esc(n.transcript) : '<span class="muted">No transcript.</span>'}</div></div></div></div>`;
 }
-const recorderFields = `<label>Audio</label><div class="row"><button type="button" class="btn sm" data-act="record">● Record</button><span class="small muted rec-status">or upload a file:</span></div>
-  <input type="file" name="file" accept="audio/*,.m4a,.mp3,.wav" style="margin-top:8px"><input type="hidden" name="recorded">`;
+const disclose = (ic, label, inner) => `<details class="disclose"><summary class="btn ghost">${icon(ic)} ${label}</summary><div class="card">${inner}</div></details>`;
+function welcome() {
+  if (localStorage.getItem(WELCOME_KEY)) return '';
+  const first = S.parent.fullName.split(' ')[0];
+  return `<section class="card welcome"><div class="between"><h2>Welcome to CareTrail</h2><button class="btn sm ghost" data-act="dismiss-welcome">Got it</button></div>
+    <p>This is <b>${esc(first)}'s shared health record</b>. Everyone in the family sees the same timeline, so nobody has to re-tell what the doctor said.</p>
+    <ol class="steps"><li><b>Read the story.</b> Newest first. Tap any entry to open it.</li>
+    <li><b>Check “Needs attention”.</b> CareTrail watches for missed follow-ups, refills running out and worrying lab trends.</li>
+    <li><b>After a doctor visit, tap “+ Add visit”</b> and record the doctor. AI writes the transcript and three takeaways for you to check.</li></ol></section>`;
+}
 
 /* ---------- views ---------- */
 const views = {
   ''() {
     const p = S.parent, flags = computeFlags(), doctors = [...new Set(S.visits.map(v => v.doctorName))];
-    return `<section class="card hero"><a class="hero-link" href="#/profile"><span class="avatar lg">${initials(p.fullName)}</span>
-      <div><h1>${esc(p.fullName)}</h1><div class="muted">${p.age} · ${esc(p.city)} · ${esc(p.coverage)}</div><div>${p.conditions.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></div></a>
-      <div class="hero-stats"><a href="#/meds"><b>${activeMeds().length}</b> active medications</a><a href="#/docs"><b>${S.documents.length}</b> documents</a><a href="#/flags">${flagBadges(flags)}</a></div></section>
-    <section class="card attention ${flags.length ? '' : 'clear'}"><div class="between"><h2>Needs attention</h2><a href="#/flags" class="small">See all</a></div>
-      ${flags.length ? flags.map(f => flagRow(f)).join('') : '<p class="muted">Nothing needs attention right now.</p>'}</section>
-    <div class="toolbar"><input type="search" placeholder="Search: drug, doctor, symptom…" data-input="q" value="${esc(ui.q)}">
-      <select data-change="doctor" style="flex:0 1 200px"><option value="">All doctors</option>${opts(doctors, ui.doctor)}</select></div>
-    <div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip ${ui.type === k ? 'on' : ''}" data-act="type" data-v="${k}">${k}</button>`).join('')}</div>
-    ${canEdit() ? `<details class="card" style="padding:4px 16px"><summary>+ Add a family note</summary><form data-form="note"><textarea name="text" required placeholder="e.g. Picked up the refill at CVS."></textarea><div class="row" style="margin:10px 0"><button class="btn">Save note</button></div></form></details>` : ''}
+    return `${welcome()}
+    <section class="card hero"><div class="hero-top"><span class="avatar lg">${initials(p.fullName)}</span>
+      <div class="grow"><h1>${esc(p.fullName)}</h1><div class="muted">${p.age} · ${esc(p.city)} · ${esc(p.coverage)}</div><div>${p.conditions.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></div>
+      <a class="btn sm ghost" href="#/profile">View profile</a></div>
+      <div class="stats"><a href="#/meds"><b>${activeMeds().length}</b><span>active medicines</span></a><a href="#/docs"><b>${S.documents.length}</b><span>documents</span></a><a href="#/flags"><b>${flags.length}</b><span>need attention</span></a></div></section>
+    <section class="card attention ${flags.length ? '' : 'clear'}">${section('alert', flags.length ? `${plural(flags.length, 'thing')} need${flags.length === 1 ? 's' : ''} attention` : 'Nothing needs attention', '<a href="#/flags" class="small">Manage</a>')}
+      ${flags.length ? flags.map(f => flagRow(f)).join('') : '<p class="muted">All follow-ups, refills and lab trends look fine.</p>'}</section>
+    ${section('clock', 'Timeline')}
+    <div class="toolbar"><input type="search" placeholder="Search: drug, doctor, symptom…" aria-label="Search the timeline" data-input="q" value="${esc(ui.q)}">
+      <select data-change="doctor" aria-label="Filter by doctor"><option value="">All doctors</option>${opts(doctors, ui.doctor)}</select></div>
+    <div class="chips" role="group" aria-label="Show">${Object.entries(FILTERS).map(([k, [, ic]]) => `<button class="chip ${ic ? 't-' + ic : ''} ${ui.type === k ? 'on' : ''}" data-act="type" data-v="${k}" aria-pressed="${ui.type === k}">${ic ? icon(ic) : ''}${k}</button>`).join('')}</div>
+    ${canEdit() ? disclose('note', 'Add a family note', `<form data-form="note"><label>Note for the family<textarea name="text" required placeholder="e.g. Picked up the refill at CVS."></textarea></label><div class="row form-actions"><button class="btn">Save note</button></div></form>`) : ''}
     <div id="feed">${feed()}</div>`;
   },
 
   visit(id) {
     const v = find('visits', id); if (!v) return notFound();
-    const changes = S.medChanges.filter(c => c.visitId === id), docs = docsOf(id), notes = notesOf(id);
-    return `<a href="#/" class="small">← Timeline</a>
-    <section class="card"><div class="between"><div><div class="small muted">${fmt(v.date)} · ${esc(v.clinic)}</div><h1>${esc(v.doctorName)}</h1><div>${esc(v.specialty)} ${pill(v.status === 'Completed' ? 'ok' : 'neutral', v.status)}</div></div>
+    const changes = changesOf(id), docs = docsOf(id), notes = notesOf(id);
+    return `${back('#/', 'Timeline')}
+    <section class="card"><div class="between"><div><div class="small muted">${fmt(v.date)} · ${esc(v.clinic)}</div><h1>${esc(v.doctorName)}</h1><div>${esc(v.specialty)} ${pill(v.status === 'Completed' ? 'ok' : 'neutral', v.status === 'Scheduled' ? 'Upcoming' : v.status)}</div></div>
       ${canEdit() ? `<div class="row"><a class="btn sm ghost" href="#/edit/${v.id}">Edit</a><button class="btn sm danger" data-act="del-visit" data-id="${v.id}">Delete</button></div>` : ''}</div>
-      <dl class="kv" style="margin-top:14px"><dt>Purpose</dt><dd>${esc(v.purpose)}</dd>
+      <p style="margin-top:10px"><b>Purpose:</b> ${esc(v.purpose)}</p><div class="by">Added by ${esc(who(v.createdBy))} · ${fmt(v.createdAt)}</div></section>
+    ${section('mic', 'What the doctor said')}
+    ${notes.map(voiceNote).join('') || `<p class="muted">No voice note yet. Record the doctor (with their permission) and AI will write the transcript and takeaways.</p>`}
+    ${canEdit() ? disclose('mic', 'Add voice note', voiceForm(v)) : ''}
+    ${section('note', 'Visit notes')}
+    <section class="card"><dl class="kv">
       ${v.questions.length ? `<dt>Family's questions</dt><dd><ul class="clean">${v.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ul></dd>` : ''}
       <dt>Doctor's comments</dt><dd>${esc(v.doctorComments) || '<span class="muted">Not recorded yet</span>'}</dd>
       <dt>Outcome</dt><dd>${esc(v.outcome) || '—'}</dd><dt>Next steps</dt><dd>${esc(v.nextSteps) || '—'}</dd>
-      <dt>Follow-up</dt><dd>${v.followUpDate ? fmt(v.followUpDate) : '—'}</dd></dl>
-      <div class="by">Added by ${esc(who(v.createdBy))} · ${fmt(v.createdAt)}</div></section>
-    <h2>Voice notes</h2>${notes.map(voiceNote).join('') || '<p class="muted">No voice note for this visit.</p>'}
-    ${canEdit() ? `<details class="card" style="padding:4px 16px"><summary>+ Add voice note</summary><form data-form="voice" data-visit="${id}">
-      ${field('Title', 'title', `${v.doctorName} — ${fmt(v.date)}`)}${recorderFields}
-      ${field('Transcript (optional — paste or type)', 'transcript', '', 'textarea')}${field('What changed', 'changed')}${field('What to do next', 'next')}${field('What to watch for', 'watch')}
-      <div class="row" style="margin:14px 0"><button class="btn">Save voice note</button></div></form></details>` : ''}
-    <h2>Documents</h2>${docs.length ? `<div class="docgrid">${docs.map(docCard).join('')}</div>` : '<p class="muted">No documents attached.</p>'}
-    ${canEdit() ? docForm(id) : ''}
-    <h2>Medication changes at this visit</h2>
-    ${changes.length ? changes.map(c => { const m = find('medications', c.medicationId); return `<div class="entry t-med"><span class="dot"></span><div class="entry-body"><div class="entry-title">${esc(m.name)} — ${esc(c.kind)}</div><div class="entry-sum">${c.oldDose ? esc(c.oldDose) + ' → ' : ''}<b>${esc(c.newDose)}</b> · ${esc(c.reason)}</div></div></div>`; }).join('') : '<p class="muted">No medication changes.</p>'}`;
+      <dt>Follow-up</dt><dd>${v.followUpDate ? fmt(v.followUpDate) : '—'}</dd></dl></section>
+    ${section('clip', `Documents (${docs.length})`)}
+    ${docs.length ? `<div class="docgrid">${docs.map(docCard).join('')}</div>` : '<p class="muted">No documents attached.</p>'}
+    ${canEdit() ? disclose('clip', 'Upload document', docForm(id)) : ''}
+    ${section('med', 'Medicine changes at this visit')}
+    ${changes.length ? changes.map(c => { const m = find('medications', c.medicationId); return `<a class="entry t-med" href="#/meds"><span class="eicon">${icon('med')}</span><div class="entry-body"><div class="entry-title">${esc(m.name)} — ${esc(c.kind)}</div><div class="entry-sum">${c.oldDose ? esc(c.oldDose) + ' → ' : ''}<b>${esc(c.newDose)}</b> · ${esc(c.reason)}</div></div>${icon('chev', 'chev')}</a>`; }).join('') : '<p class="muted">No medicine changes.</p>'}`;
   },
 
   add() { return visitForm(); },
@@ -181,65 +233,74 @@ const views = {
 
   flags() {
     const flags = computeFlags(), resolved = Object.entries(S.flagStatus).filter(([, s]) => s.status === 'Done');
-    return `<h1>Needs attention</h1><p class="muted">Computed from the record: follow-ups, refills, lab trends, missing summaries.</p>
+    return `${back('#/', 'Timeline')}<h1>Needs attention</h1><p class="muted">CareTrail checks the record for missed follow-ups, refills running out, lab values that stay abnormal, and visits with no summary.</p>
     <section class="card">${flags.length ? flags.map(f => flagRow(f, true)).join('') : '<p class="muted">Nothing needs attention right now.</p>'}</section>
-    <h2>Resolved</h2><section class="card">${resolved.length ? resolved.map(([, s]) => `<div class="flag-row">${pill('ok', 'Done')}<div><b>${esc(s.title)}</b><div class="small muted">${esc(s.note || '')} — resolved by ${esc(who(s.by))} · ${fmt(s.at)}</div></div></div>`).join('') : '<p class="muted">No resolved flags yet.</p>'}</section>`;
+    <h2>Resolved</h2><section class="card">${resolved.length ? resolved.map(([, s]) => `<div class="flag-row">${pill('ok', 'Done')}<div><b>${esc(s.title)}</b><div class="small muted">${s.note ? esc(s.note) + ' — ' : ''}resolved by ${esc(who(s.by))} · ${fmt(s.at)}</div></div></div>`).join('') : '<p class="muted">No resolved items yet.</p>'}</section>`;
   },
 
   meds() {
     const active = activeMeds(), stopped = S.medications.filter(m => m.status === 'Stopped');
-    return `<h1>Medications</h1>
-    <section class="card"><h2>Active (${active.length})</h2>${active.map(m => {
+    return `<h1>Medicines</h1><p class="muted">What she takes now, what changed and why. Update the tablet count after a refill.</p>
+    <section class="card"><h2>Taking now (${active.length})</h2>${active.map(m => {
       const days = m.perDay ? Math.floor(m.tabletsRemaining / m.perDay) : null;
-      return `<div class="med"><div class="between"><div><b>${esc(m.name)} ${esc(m.dose)}</b> ${m.status === 'Changed' ? pill('Medium', 'Dose changed') : ''}<div class="small muted">${esc(m.frequency)} · ${esc(m.purpose)} · since ${fmt(m.startDate)}</div>
+      return `<div class="med"><div class="between"><div class="grow"><b>${esc(m.name)} ${esc(m.dose)}</b> ${m.status === 'Changed' ? pill('Medium', 'Dose changed') : ''}<div class="small muted">${esc(m.frequency)} · for ${esc(m.purpose.toLowerCase())} · since ${fmt(m.startDate)}</div>
         <div class="small">Prescribed by ${esc(m.prescribedBy)}${m.visitId ? ' · ' + visitLink(find('visits', m.visitId)) : ''}</div></div>
-        <div class="small" style="text-align:right">${days === null ? 'As needed' : `<b>${days} days</b> left`}<br><input class="qty" type="number" min="0" value="${m.tabletsRemaining}" data-change="tablets" data-id="${m.id}" ${canEdit() ? '' : 'disabled'} aria-label="Tablets remaining"> tablets</div></div>
+        <div class="qtybox"><span class="small muted">Tablets left</span><div class="stepper">${canEdit() ? `<button class="btn sm ghost" data-act="qty" data-id="${m.id}" data-v="-1" aria-label="One less">−</button>` : ''}<input class="qty" type="number" min="0" value="${m.tabletsRemaining}" data-change="tablets" data-id="${m.id}" ${canEdit() ? '' : 'disabled'} aria-label="Tablets left for ${esc(m.name)}">${canEdit() ? `<button class="btn sm ghost" data-act="qty" data-id="${m.id}" data-v="30" aria-label="Add 30 (refill)">+30</button>` : ''}</div>
+        <span class="small ${days !== null && days <= 7 ? 'warn-text' : 'muted'}">${days === null ? 'Taken as needed' : `≈ ${days} days left`}</span></div></div>
         ${days !== null ? `<div class="bar ${days <= 7 ? 'warn' : ''}"><i style="width:${Math.min(100, days / 90 * 100)}%"></i></div>` : ''}</div>`;
     }).join('')}</section>
-    <section class="card"><h2>Change history</h2>${S.medChanges.slice().sort((a, b) => b.date.localeCompare(a.date)).map(c => { const m = find('medications', c.medicationId); return `<div class="med"><b>${esc(m.name)}</b> — ${esc(c.kind)} · ${fmt(c.date)}<div>${c.oldDose ? esc(c.oldDose) + ' → ' : ''}<b>${esc(c.newDose)}</b></div><div class="small muted">${esc(c.reason)} · at ${visitLink(find('visits', c.visitId))}</div></div>`; }).join('')}</section>
+    <section class="card"><h2>What changed</h2>${S.medChanges.slice().sort((a, b) => b.date.localeCompare(a.date)).map(c => { const m = find('medications', c.medicationId); return `<div class="med"><b>${esc(m.name)}</b> — ${esc(c.kind)} · ${fmt(c.date)}<div>${c.oldDose ? esc(c.oldDose) + ' → ' : ''}<b>${esc(c.newDose)}</b></div><div class="small muted">${esc(c.reason)} · decided at ${visitLink(find('visits', c.visitId))}</div></div>`; }).join('')}</section>
     <section class="card"><h2>Stopped</h2>${stopped.map(m => `<div class="med"><b>${esc(m.name)} ${esc(m.dose)}</b><div class="small muted">${fmt(m.startDate)} → stopped ${fmt(m.stopDate)}</div><div class="small">${esc(m.stopReason)}</div></div>`).join('') || '<p class="muted">None.</p>'}</section>`;
   },
 
   docs() {
     const types = ['All', 'Lab report', 'Prescription', 'Discharge summary', 'Imaging', 'Other'];
     const list = S.documents.filter(d => ui.docType === 'All' || d.type === ui.docType).sort((a, b) => ui.docSort === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
-    return `<div class="between"><h1>Documents</h1><button class="btn sm ghost" data-act="docsort">${ui.docSort === 'desc' ? 'Newest first' : 'Oldest first'}</button></div>
-    <div class="chips">${types.map(t => `<button class="chip ${ui.docType === t ? 'on' : ''}" data-act="doctype" data-v="${t}">${t}</button>`).join('')}</div>
-    ${list.length ? `<div class="docgrid">${list.map(docCard).join('')}</div>` : '<div class="empty">No documents of this type.</div>'}
-    ${canEdit() ? docForm('') : ''}`;
+    return `<div class="between"><h1>Documents</h1><button class="btn sm ghost" data-act="docsort">Sort: ${ui.docSort === 'desc' ? 'newest first' : 'oldest first'}</button></div>
+    <p class="muted">Every lab report, prescription and scan, each linked to the visit it came from.</p>
+    <div class="chips">${types.map(t => `<button class="chip ${ui.docType === t ? 'on' : ''}" data-act="doctype" data-v="${t}" aria-pressed="${ui.docType === t}">${t}</button>`).join('')}</div>
+    ${canEdit() ? disclose('clip', 'Upload document', docForm('')) : ''}
+    ${list.length ? `<div class="docgrid">${list.map(docCard).join('')}</div>` : '<div class="empty">No documents of this type.</div>'}`;
   },
 
   doc(id) {
     const d = find('documents', id); if (!d) return notFound();
-    return `<a href="javascript:history.back()" class="small">← Back</a><h1>${esc(d.title)}</h1>
-    <p class="muted">${esc(d.type)} · ${fmt(d.date)} · Visit: ${visitLink(find('visits', d.visitId))} · Uploaded by ${esc(who(d.uploadedBy))} on ${fmt(d.uploadedAt)}</p>${docPaper(d)}`;
+    const v = find('visits', d.visitId);
+    return `${v ? back('#/visit/' + v.id, 'Back to visit') : back('#/docs', 'Documents')}<h1>${esc(d.title)}</h1>
+    <p class="muted">${esc(d.type)} · ${fmt(d.date)} · From visit: ${visitLink(v)} · Uploaded by ${esc(who(d.uploadedBy))} on ${fmt(d.uploadedAt)}</p>${docPaper(d)}`;
   },
 
-  packet() {
-    return `<h1>Second-opinion packet</h1><p class="muted">Everything a new doctor needs, generated from the record.</p>
-    <form class="card" data-form="packet"><div class="form-grid">${field('From', 'from', addDays(DEMO_TODAY, -183), 'date')}${field('To', 'to', DEMO_TODAY, 'date')}</div>
-      <div class="row" style="margin-top:14px"><button class="btn">Create packet</button></div></form>
-    <h2>Packet history</h2><section class="card">${S.packets.length ? S.packets.map(p => `<div class="flag-row"><div><a href="#/packet/${p.id}"><b>${fmt(p.from)} – ${fmt(p.to)}</b></a><div class="small muted">Created by ${esc(who(p.by))} · ${fmt(p.at)} · ${p.visits} visits, ${p.docs} documents</div></div></div>`).join('') : '<p class="muted">No packets yet.</p>'}</section>`;
+  packet(id) {
+    if (id) {
+      const p = S.packets.find(x => x.id === id); if (!p) return notFound();
+      return `<div class="between no-print">${back('#/packet', 'For doctors')}<div class="row"><button class="btn sm ghost" data-act="share" data-id="${p.id}">Share read-only link</button><button class="btn sm" data-act="print">Print / save as PDF</button></div></div><div id="share" class="no-print"></div>${packetDoc(p)}`;
+    }
+    return `<h1>For doctors</h1><p class="muted">Seeing a new doctor or getting a second opinion? Create a packet so they get the full story in five minutes.</p>
+    <section class="card"><h3>The packet includes</h3><ol class="steps compact"><li>Patient summary: conditions, allergies, emergency contact</li><li>Medicines she takes now</li><li>One line per visit</li><li>Visit summaries with the doctor's takeaways</li><li>Lab reports, prescriptions and scans</li><li>Anything that still needs attention</li></ol>
+    <form data-form="packet"><div class="form-grid">${field('From', 'from', addDays(DEMO_TODAY, -183), 'date', '', 'required')}${field('To', 'to', DEMO_TODAY, 'date', '', 'required')}</div>
+      <div class="row form-actions"><button class="btn">${icon('packet')} Create packet</button><span class="small muted">You can print it or share a read-only link.</span></div></form></section>
+    <h2>Earlier packets</h2><section class="card">${S.packets.length ? S.packets.map(p => `<a class="flag-row" href="#/packet/${p.id}"><div class="grow"><b>${fmt(p.from)} – ${fmt(p.to)}</b><div class="small muted">Created by ${esc(who(p.by))} · ${fmt(p.at)} · ${plural(p.visits, 'visit')}, ${plural(p.docs, 'document')}</div></div>${icon('chev', 'chev')}</a>`).join('') : '<p class="muted">No packets yet.</p>'}</section>`;
   },
 
   family() {
-    return `<h1>Family</h1><section class="card">${S.members.map(m => `<div class="flag-row" style="align-items:center"><span class="avatar">${initials(m.name)}</span><div style="flex:1"><b>${esc(m.name)}</b><div class="small muted">${esc(m.relation)} · ${esc(m.city)}</div></div>${pill(m.role === 'Owner' ? 'ok' : 'neutral', m.role)}</div>`).join('')}
-      <label>Viewing as</label><select data-change="user">${opts(S.members.map(m => [m.id, `${m.name} (${m.role})`]), S.currentUser)}</select></section>
-    <section class="card"><h2>Invite family member</h2><p class="small muted">Owners and contributors can invite. Demo: no email or SMS is sent.</p>
-      <div class="row"><button class="btn" data-act="invite">Create invite link</button></div><div id="invite"></div></section>
-    <section class="card"><h2>Recent activity</h2>${S.activity.slice(0, 10).map(a => `<div class="flag-row"><span class="avatar">${initials(find('members', a.by)?.name || '?')}</span><div><b>${esc(who(a.by))}</b> ${esc(a.text)}<div class="small muted">${fmt(a.at)}</div></div></div>`).join('')}</section>`;
+    return `<h1>Family</h1><p class="muted">Everyone here sees the same record. Owners and contributors can add; viewers can only read.</p>
+    <section class="card">${S.members.map(m => `<div class="flag-row center"><span class="avatar">${initials(m.name)}</span><div class="grow"><b>${esc(m.name)}</b>${m.id === S.currentUser ? ' <span class="small muted">(you)</span>' : ''}<div class="small muted">${esc(m.relation)} · ${esc(m.city)}</div></div>${pill(m.role === 'Owner' ? 'ok' : 'neutral', m.role)}</div>`).join('')}
+      <label>Demo: view the app as<select data-change="user">${opts(S.members.map(m => [m.id, `${m.name} (${m.role})`]), S.currentUser)}</select></label></section>
+    <section class="card"><h2>Invite family member</h2><p class="small muted">Demo: creates a link, no email or SMS is sent.</p>
+      <div class="row"><button class="btn" data-act="invite">${icon('plus')} Create invite link</button></div><div id="invite"></div></section>
+    <section class="card"><h2>Recent activity</h2>${S.activity.slice(0, 10).map(a => `<div class="flag-row center"><span class="avatar">${initials(find('members', a.by)?.name || '?')}</span><div><b>${esc(who(a.by))}</b> ${esc(a.text)}<div class="small muted">${fmt(a.at)}</div></div></div>`).join('')}</section>`;
   },
 
   profile(mode) {
     const p = S.parent, flags = computeFlags();
-    if (mode === 'edit') return `<h1>Edit profile</h1><form class="card" data-form="profile"><div class="form-grid">
-      ${field('Full name', 'fullName', p.fullName)}${field('Age', 'age', p.age, 'number')}${field('City', 'city', p.city)}${field('Blood group', 'bloodGroup', p.bloodGroup)}
-      ${field('Conditions (comma-separated)', 'conditions', p.conditions.join(', '), 'text', 'full')}${field('Allergies (comma-separated)', 'allergies', p.allergies.join(', '), 'text', 'full')}
-      ${field('Emergency contact name', 'ecName', p.emergencyContact.name)}${field('Emergency contact phone', 'ecPhone', p.emergencyContact.phone)}
+    if (mode === 'edit') return `${back('#/profile', 'Cancel')}<h1>Edit profile</h1><form class="card" data-form="profile"><div class="form-grid">
+      ${field('Full name *', 'fullName', p.fullName, 'text', '', 'required')}${field('Age', 'age', p.age, 'number')}${field('City', 'city', p.city)}${field('Blood group', 'bloodGroup', p.bloodGroup)}
+      ${field('Conditions (separate with commas)', 'conditions', p.conditions.join(', '), 'text', 'full')}${field('Allergies (separate with commas)', 'allergies', p.allergies.join(', '), 'text', 'full')}
+      ${field('Emergency contact name', 'ecName', p.emergencyContact.name)}${field('Emergency contact phone', 'ecPhone', p.emergencyContact.phone, 'tel')}
       ${field('Relation', 'ecRelation', p.emergencyContact.relation)}${field('Primary care doctor', 'primaryDoctor', p.primaryDoctor)}</div>
-      <div class="row" style="margin-top:16px"><button class="btn">Save</button><a class="btn ghost" href="#/profile">Cancel</a></div></form>`;
-    return `<div class="between"><h1>${esc(p.fullName)}</h1>${canEdit() ? '<a class="btn sm ghost" href="#/profile/edit">Edit</a>' : ''}</div>
-    <section class="card"><div class="hero-stats" style="border:0;padding:0"><span><b>${S.visits.length}</b> visits</span><span><b>${S.documents.length}</b> documents</span><span><b>${activeMeds().length}</b> active medications</span><a href="#/flags"><b>${flags.length}</b> open flags</a></div></section>
+      <div class="row form-actions"><button class="btn">Save profile</button><a class="btn ghost" href="#/profile">Cancel</a></div></form>`;
+    return `${back('#/', 'Timeline')}<div class="between"><h1>${esc(p.fullName)}</h1>${canEdit() ? '<a class="btn sm ghost" href="#/profile/edit">Edit profile</a>' : ''}</div>
+    <section class="card stats"><span><b>${S.visits.length}</b><span>visits</span></span><a href="#/docs"><b>${S.documents.length}</b><span>documents</span></a><a href="#/meds"><b>${activeMeds().length}</b><span>active medicines</span></a><a href="#/flags"><b>${flags.length}</b><span>need attention</span></a></section>
     <section class="card">${profileKV()}</section>`;
   }
 };
@@ -251,62 +312,83 @@ function profileKV() {
     <dt>Emergency contact</dt><dd>${esc(e.name)} (${esc(e.relation)}) · ${esc(e.phone)}</dd><dt>Primary care</dt><dd>${esc(p.primaryDoctor)}</dd><dt>Coverage</dt><dd>${esc(p.coverage || '')}</dd></dl>`;
 }
 
+const STATUS = [['Scheduled', 'Upcoming'], ['Completed', 'It happened'], ['Cancelled', 'Cancelled']];
 function visitForm(v) {
   const isNew = !v; v = v || { date: DEMO_TODAY, status: 'Completed', questions: [] };
-  return `<a href="${isNew ? '#/' : '#/visit/' + v.id}" class="small">← Cancel</a><h1>${isNew ? 'Add visit' : 'Edit visit'}</h1>
-  <form class="card" data-form="visit" data-id="${v.id || ''}"><div class="form-grid">
-    ${field('Date', 'date', v.date, 'date')}<div><label>Status</label><select name="status">${opts(['Scheduled', 'Completed', 'Cancelled'], v.status)}</select></div>
-    ${field('Doctor', 'doctorName', v.doctorName)}${field('Specialty', 'specialty', v.specialty)}
-    ${field('Clinic / hospital', 'clinic', v.clinic, 'text', 'full')}${field('Purpose / reason for visit', 'purpose', v.purpose, 'text', 'full')}
-    ${field('Questions to ask (one per line)', 'questions', v.questions.join('\n'), 'textarea', 'full')}</div>
-    <fieldset><legend>After the visit</legend><div class="form-grid">
-    ${field("Doctor's comments", 'doctorComments', v.doctorComments, 'textarea', 'full')}${field('Outcome / summary', 'outcome', v.outcome, 'text', 'full')}
-    ${field('Next steps', 'nextSteps', v.nextSteps, 'text', 'full')}${field('Follow-up date', 'followUpDate', v.followUpDate, 'date')}</div></fieldset>
-    ${isNew ? `<fieldset><legend>Medication change (optional)</legend><div class="form-grid"><div><label>Medication</label><select name="medId"><option value="">None</option>${opts(activeMeds().map(m => [m.id, `${m.name} ${m.dose}`]))}</select></div>
-      ${field('New dose', 'newDose')}${field('Reason', 'reason', '', 'text', 'full')}</div></fieldset>` : ''}
-    <div class="row"><button class="btn">${isNew ? 'Save visit' : 'Save changes'}</button></div></form>`;
+  const doctors = [...new Map(S.visits.map(x => [x.doctorName, x])).values()];
+  return `${back(isNew ? '#/' : '#/visit/' + v.id, 'Cancel')}<h1>${isNew ? 'Add visit' : 'Edit visit'}</h1>
+  <p class="muted">Only the doctor and date are required. You can fill in the rest later.</p>
+  <form class="card" data-form="visit" data-id="${v.id || ''}">
+    <label>Has this visit happened?</label><div class="seg" role="radiogroup">${STATUS.map(([val, t]) => `<label><input type="radio" name="status" value="${val}" ${v.status === val ? 'checked' : ''} data-change="status"><span>${t}</span></label>`).join('')}</div>
+    <div class="form-grid">
+    ${field('Doctor *', 'doctorName', v.doctorName, 'text', '', 'required list="doctors" placeholder="e.g. Dr. James Chen" data-change="doctor-pick"')}${field('Date *', 'date', v.date, 'date', '', 'required')}
+    <datalist id="doctors">${doctors.map(x => `<option value="${esc(x.doctorName)}">${esc(x.specialty)}</option>`).join('')}</datalist>
+    ${field('Specialty', 'specialty', v.specialty, 'text', '', 'placeholder="e.g. Cardiology"')}${field('Clinic / hospital', 'clinic', v.clinic)}
+    ${field('Reason for visit', 'purpose', v.purpose, 'text', 'full', 'placeholder="e.g. Follow-up on blood pressure"')}
+    ${field('Questions to ask the doctor (one per line)', 'questions', v.questions.join('\n'), 'textarea', 'full', 'placeholder="Is the new dose working?"')}</div>
+    <fieldset id="after" ${v.status === 'Completed' ? '' : 'hidden'}><legend>What happened at the visit</legend><div class="form-grid">
+    ${field("Doctor's comments", 'doctorComments', v.doctorComments, 'textarea', 'full', 'placeholder="What did the doctor say? Tip: add a voice note after saving and AI will write this for you."')}${field('Outcome in one line', 'outcome', v.outcome, 'text', 'full')}
+    ${field('Next steps', 'nextSteps', v.nextSteps, 'text', 'full')}${field('Follow-up date', 'followUpDate', v.followUpDate, 'date')}</div>
+    ${isNew ? `<div class="form-grid"><div><label>Medicine changed?<select name="medId"><option value="">No change</option>${opts(activeMeds().map(m => [m.id, `${m.name} ${m.dose}`]))}</select></label></div>
+      ${field('New dose', 'newDose', '', 'text', '', 'placeholder="e.g. 10mg"')}${field('Why it changed', 'reason', '', 'text', 'full')}</div>` : ''}</fieldset>
+    <div class="row form-actions"><button class="btn">${isNew ? 'Save visit' : 'Save changes'}</button><a class="btn ghost" href="${isNew ? '#/' : '#/visit/' + v.id}">Cancel</a></div></form>`;
+}
+function voiceForm(v) {
+  return `<form data-form="voice" data-visit="${v.id}">
+    <ol class="steps compact"><li>Record the doctor (ask permission first) or upload a recording.</li><li>AI writes the transcript and three takeaways.</li><li>Check them, fix anything wrong, then save.</li></ol>
+    <div class="row"><button type="button" class="btn" data-act="record">${icon('mic')} Record</button><span class="small muted">or</span>
+      <label class="btn ghost filebtn">Upload audio<input type="file" name="file" accept="audio/*,.m4a,.mp3,.wav,.webm" data-change="audio-file" hidden></label></div>
+    <input type="hidden" name="recorded"><input type="hidden" name="ai">
+    <div class="ai-status small muted" aria-live="polite">No audio yet.</div>
+    ${field('Title', 'title', `${v.doctorName} — ${fmt(v.date)}`)}
+    ${field('What changed', 'changed')}${field('What to do next', 'next')}${field('What to watch for', 'watch')}
+    ${field('Transcript', 'transcript', '', 'textarea', '', 'rows="5"')}
+    <div class="row form-actions"><button class="btn">Save voice note</button><button type="button" class="btn ghost" data-act="ai">${icon('spark')} Transcribe again</button></div></form>`;
 }
 function docForm(visitId) {
-  return `<details class="card" style="padding:4px 16px"><summary>+ Upload document</summary><form data-form="doc" data-visit="${visitId}"><div class="form-grid">
-    <div><label>Type</label><select name="type">${opts(['Lab report', 'Prescription', 'Discharge summary', 'Imaging', 'Other'])}</select></div>${field('Date', 'date', DEMO_TODAY, 'date')}
-    ${field('Title', 'title', '', 'text', 'full')}<div class="full"><label>File (PDF, JPG, PNG)</label><input type="file" name="file" accept="image/*,application/pdf" required></div></div>
-    <div class="row" style="margin:14px 0"><button class="btn">Upload</button></div></form></details>`;
+  return `<form data-form="doc" data-visit="${visitId}"><div class="form-grid">
+    <div class="full"><label>File (photo or PDF) *<input type="file" name="file" accept="image/*,application/pdf" required></label></div>
+    <div><label>Type<select name="type">${opts(['Lab report', 'Prescription', 'Discharge summary', 'Imaging', 'Other'])}</select></label></div>${field('Date', 'date', DEMO_TODAY, 'date')}
+    ${field('Title', 'title', '', 'text', 'full', 'placeholder="e.g. Blood test — Quest"')}</div>
+    <div class="row form-actions"><button class="btn">Upload</button></div></form>`;
 }
 function packetDoc(p) {
   const P = S.parent, inR = d => d >= p.from && d <= p.to, visits = S.visits.filter(v => inR(v.date) && v.status === 'Completed').sort((a, b) => a.date.localeCompare(b.date));
   const docs = S.documents.filter(d => inR(d.date) && ['Lab report', 'Prescription', 'Imaging'].includes(d.type)), flags = computeFlags();
+  const take = n => [['What changed', n.takeaways.changed], ['What to do next', n.takeaways.next], ['What to watch for', n.takeaways.watch]].map(([k, v]) => `<div class="take"><b>${k}</b>${esc(v)}</div>`).join('');
   return `<article class="packet"><div class="between"><div><div class="small muted">CareTrail second-opinion packet · ${fmt(p.from)} – ${fmt(p.to)}</div><h1>${esc(P.fullName)}</h1></div><div class="small muted">Prepared by ${esc(find('members', p.by)?.name)} · ${fmt(p.at)}</div></div>
   <h2>1. Patient summary</h2>${profileKV()}
-  <h2>2. Active medications</h2><table><tr><th>Medication</th><th>Dose</th><th>Frequency</th><th>Since</th><th>Purpose</th></tr>${activeMeds().map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.dose)}</td><td>${esc(m.frequency)}</td><td>${fmt(m.startDate)}</td><td>${esc(m.purpose)}</td></tr>`).join('')}</table>
+  <h2>2. Active medicines</h2><table><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Since</th><th>Purpose</th></tr>${activeMeds().map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.dose)}</td><td>${esc(m.frequency)}</td><td>${fmt(m.startDate)}</td><td>${esc(m.purpose)}</td></tr>`).join('')}</table>
   <h2>3. Timeline digest</h2><table><tr><th>Date</th><th>Doctor</th><th>Specialty</th><th>Outcome</th></tr>${visits.map(v => `<tr><td>${fmt(v.date)}</td><td>${esc(v.doctorName)}</td><td>${esc(v.specialty)}</td><td>${esc(v.outcome)}</td></tr>`).join('')}</table>
-  <h2>4. Visit summaries</h2>${visits.map(v => `<h3 style="margin-top:14px">${fmt(v.date)} — ${esc(v.doctorName)} (${esc(v.specialty)})</h3><p>${esc(v.doctorComments)}</p>${notesOf(v.id).filter(n => n.takeaways).map(n => `<div class="take"><b>What changed</b>${esc(n.takeaways.changed)}</div><div class="take"><b>What to do next</b>${esc(n.takeaways.next)}</div><div class="take"><b>What to watch for</b>${esc(n.takeaways.watch)}</div>`).join('')}`).join('')}
+  <h2>4. Visit summaries</h2>${visits.map(v => `<h3 style="margin-top:14px">${fmt(v.date)} — ${esc(v.doctorName)} (${esc(v.specialty)})</h3><p>${esc(v.doctorComments)}</p>${notesOf(v.id).filter(n => n.takeaways).map(take).join('')}`).join('')}
   <h2>5. Key documents</h2><table><tr><th>Date</th><th>Type</th><th>Title</th><th>Source</th></tr>${docs.map(d => `<tr><td>${fmt(d.date)}</td><td>${esc(d.type)}</td><td><a href="#/doc/${d.id}">${esc(d.title)}</a>${d.results ? `<div class="small muted">${d.results.filter(r => r.flag).map(r => `${esc(r.test)} ${esc(r.value)} (${r.flag})`).join(', ')}</div>` : ''}</td><td>${esc(d.source || '')}</td></tr>`).join('')}</table>
   <h2>6. Open flags</h2>${flags.length ? `<table>${flags.map(f => `<tr><td>${pill(f.severity, f.severity)}</td><td><b>${esc(f.title)}</b><div class="small muted">${esc(f.why)}</div></td></tr>`).join('')}</table>` : '<p>None.</p>'}
   <p class="small muted" style="margin-top:24px">Family-entered record shared with consent. Not a medical record from a provider. Demo data — fictional patient.</p></article>`;
 }
-views.packet = (base => id => {
-  if (!id) return base();
-  const p = S.packets.find(x => x.id === id); if (!p) return notFound();
-  return `<div class="between no-print"><a href="#/packet" class="small">← Packets</a><div class="row"><button class="btn sm ghost" data-act="share" data-id="${p.id}">Share read-only link</button><button class="btn sm" data-act="print">Print / save as PDF</button></div></div><div id="share" class="no-print"></div>${packetDoc(p)}`;
-})(views.packet);
 const notFound = () => `<div class="empty">That item no longer exists. <a href="#/">Back to timeline</a></div>`;
 
 /* ---------- router ---------- */
+const TAB_OF = { visit: '', add: '', edit: '', flags: '', profile: '', doc: 'docs' };
 function render() {
   const [name = '', id] = location.hash.replace(/^#\/?/, '').split('/');
   const view = views[name] || views[''];
   document.getElementById('app').innerHTML = view(id);
-  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name || (a.dataset.tab === '' && ['visit', 'add', 'edit', 'flags', 'profile'].includes(name))));
+  const tab = name in TAB_OF ? TAB_OF[name] : name;
+  document.querySelectorAll('#tabs a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   document.getElementById('fab').style.display = canEdit() && !['add', 'edit', 'packet'].includes(name) ? '' : 'none';
-  document.getElementById('me').innerHTML = `<span class="avatar">${initials(me().name)}</span>${esc(me().name.split(' ')[0])}`;
+  document.getElementById('me').innerHTML = `<span class="avatar">${initials(me().name)}</span><span>${esc(me().name.split(' ')[0])} · ${me().role}</span>`;
 }
+const TABS = [['', 'clock', 'Timeline'], ['meds', 'med', 'Medicines'], ['docs', 'doc', 'Documents'], ['packet', 'packet', 'For doctors'], ['family', 'family', 'Family']];
+document.getElementById('tabs').innerHTML = TABS.map(([t, ic, l]) => `<a href="#/${t}" data-tab="${t}">${icon(ic)}<span>${l}</span></a>`).join('');
+document.getElementById('fab').innerHTML = `${icon('plus')} Add visit`;
+document.getElementById('help').innerHTML = `${icon('help')} <span>How it works</span>`;
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
-/* ---------- events ---------- */
+/* ---------- voice notes: record + AI ---------- */
 let rec = null;
 async function toggleRecord(btn) {
   if (rec) return rec.stop();
-  const form = btn.closest('form'), status = form.querySelector('.rec-status');
+  const form = btn.closest('form'), status = form.querySelector('.ai-status');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), chunks = [];
     rec = new MediaRecorder(stream);
@@ -315,92 +397,136 @@ async function toggleRecord(btn) {
       stream.getTracks().forEach(t => t.stop());
       const blob = new Blob(chunks, { type: rec.mimeType }); rec = null;
       form.recorded.value = await readFile(blob);
-      status.textContent = `Recording ready (${Math.round(blob.size / 1024)} KB)`; btn.textContent = '● Record again';
+      btn.innerHTML = `${icon('mic')} Record again`; btn.classList.remove('danger');
+      aiTranscribe(form);
     };
-    rec.start(); btn.textContent = '■ Stop'; status.textContent = 'Recording…';
-  } catch (e) { toast('Microphone not available — upload an audio file instead.'); }
+    rec.start(); btn.innerHTML = '■ Stop recording'; btn.classList.add('danger'); status.className = 'ai-status small working'; status.textContent = 'Recording… tap Stop when the doctor is done.';
+  } catch (e) { toast('Microphone not available. Upload an audio file instead.'); }
+}
+async function aiTranscribe(form) {
+  const file = form.file.files[0], audio = form.recorded.value || (file ? await readFile(file) : '');
+  const st = form.querySelector('.ai-status'), set = (cls, msg) => { st.className = 'ai-status small ' + cls; st.textContent = msg; };
+  if (!audio) return set('err', 'Record or upload audio first.');
+  if (audio.length > 4.3e6) return set('err', 'This recording is too long for AI (about 3 minutes max). Type the transcript instead.');
+  const v = find('visits', form.dataset.visit), mime = audio.slice(5, audio.indexOf(';'));
+  set('working', 'Transcribing with AI… this takes about 10–30 seconds.');
+  form.querySelectorAll('button').forEach(b => (b.disabled = true));
+  try {
+    const r = await fetch('api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      audio, filename: file?.name || `recording.${/mp4|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm'}`,
+      context: { doctor: v.doctorName, specialty: v.specialty, date: v.date, medications: S.medications.map(m => m.name), doctors: [...new Set(S.visits.map(x => x.doctorName))] } }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'AI transcription isn\'t available here (it runs on the deployed site).');
+    form.transcript.value = data.transcript || '';
+    ['changed', 'next', 'watch'].forEach(k => (form[k].value = data.takeaways?.[k] || ''));
+    form.ai.value = '1';
+    set('ok', 'Done. Check the takeaways and transcript below, fix anything wrong, then save.');
+  } catch (e) { set('err', `${e.message} You can type the takeaways yourself.`); }
+  finally { form.querySelectorAll('button').forEach(b => (b.disabled = false)); }
 }
 
+/* ---------- actions ---------- */
 const actions = {
   type: el => { ui.type = el.dataset.v; render(); },
+  'clear-filters': () => { Object.assign(ui, { type: 'All', doctor: '', q: '' }); render(); },
   doctype: el => { ui.docType = el.dataset.v; render(); },
   docsort: () => { ui.docSort = ui.docSort === 'desc' ? 'asc' : 'desc'; render(); },
   speed: el => { document.getElementById(el.dataset.id).playbackRate = +el.dataset.v; el.parentElement.querySelectorAll('.speed').forEach(b => b.classList.toggle('on', b === el)); },
   record: el => toggleRecord(el),
+  ai: el => aiTranscribe(el.closest('form')),
   print: () => window.print(),
+  'dismiss-welcome': () => { localStorage.setItem(WELCOME_KEY, '1'); render(); },
+  welcome: () => { localStorage.removeItem(WELCOME_KEY); location.hash = '#/'; render(); scrollTo(0, 0); },
+  undo: () => { const t = document.getElementById('toast'); if (!t._undo) return; S = JSON.parse(t._undo); t._undo = null; save(); render(); toast('Undone'); },
   reset: () => { if (confirm('Restore the original demo data? Your additions will be removed.')) { localStorage.removeItem(KEY); S = structuredClone(SEED); location.hash = '#/'; render(); toast('Demo data restored'); } },
   'del-visit': el => {
-    const id = el.dataset.id, n = docsOf(id).length + notesOf(id).length;
-    if (!confirm(`Delete this visit?${n ? ` Its ${n} attachment${n > 1 ? 's' : ''} will also be removed.` : ''}`)) return;
-    const v = find('visits', id);
+    const id = el.dataset.id, n = docsOf(id).length + notesOf(id).length, before = snapshot(), v = find('visits', id);
+    if (!confirm(`Delete the ${v.doctorName} visit?${n ? ` Its ${plural(n, 'attachment')} will also be removed.` : ''}`)) return;
     ['visits', 'documents', 'voiceNotes', 'medChanges'].forEach(k => S[k] = S[k].filter(x => x.id !== id && x.visitId !== id));
-    commit(`deleted ${v.doctorName} visit (${fmt(v.date)})`, '#/');
+    commit({ text: `deleted ${v.doctorName} visit (${fmt(v.date)})`, hash: '#/', msg: 'Visit deleted', undo: before });
   },
   'flag-done': el => {
-    const f = computeFlags().find(x => x.key === el.dataset.k), note = prompt('Optional note (e.g. "Booked for Jan 20")', '');
-    if (note === null) return;
-    S.flagStatus[f.key] = { status: 'Done', title: f.title, severity: f.severity, note, by: S.currentUser, at: DEMO_TODAY };
-    commit(`resolved flag: ${f.title}`); toast('Marked done');
+    document.getElementById('fa-' + el.dataset.k).innerHTML = `<form data-form="flagdone" data-k="${el.dataset.k}" class="row grow"><input name="note" placeholder="Optional note, e.g. Booked for Jan 20" aria-label="Note" style="flex:1 1 200px"><button class="btn sm">Confirm done</button><button type="button" class="btn sm ghost" data-act="rerender">Cancel</button></form>`;
+    document.querySelector(`[data-form=flagdone] input`).focus();
   },
+  rerender: () => render(),
   'flag-snooze': el => {
-    const f = computeFlags().find(x => x.key === el.dataset.k);
+    const f = computeFlags().find(x => x.key === el.dataset.k), before = snapshot();
     S.flagStatus[f.key] = { status: 'Snoozed', title: f.title, until: addDays(DEMO_TODAY, +el.dataset.v), by: S.currentUser, at: DEMO_TODAY };
-    commit(`snoozed flag for ${el.dataset.v} days: ${f.title}`); toast(`Snoozed for ${el.dataset.v} days`);
+    commit({ text: `snoozed for ${el.dataset.v} days: ${f.title}`, msg: `Snoozed for ${el.dataset.v} days`, undo: before });
   },
-  invite: () => {
-    const link = `https://caretrail.app/join/${Math.random().toString(36).slice(2, 10)}`;
-    document.getElementById('invite').innerHTML = shareBox(link, 'Anyone with this link can join as a Viewer. You can change their role later.');
-  },
+  qty: el => setTablets(el.dataset.id, find('medications', el.dataset.id).tabletsRemaining + +el.dataset.v),
+  invite: () => { const link = `https://caretrail.app/join/${Math.random().toString(36).slice(2, 10)}`; document.getElementById('invite').innerHTML = shareBox(link, 'Anyone with this link joins as a Viewer. You can change their role later.'); },
   share: el => { document.getElementById('share').innerHTML = shareBox(`https://caretrail.app/p/${el.dataset.id}`, 'Read-only, no account needed. (Demo: link is simulated.)'); },
   copy: el => { navigator.clipboard?.writeText(el.dataset.v); toast('Link copied'); }
 };
-const shareBox = (link, note) => `<div class="card" style="margin:12px 0"><div class="row"><input readonly value="${link}" style="flex:1"><button class="btn sm" data-act="copy" data-v="${link}">Copy</button></div><p class="small muted">${note}</p></div>`;
+const shareBox = (link, note) => `<div class="card"><div class="row"><input readonly value="${link}" style="flex:1" aria-label="Link"><button class="btn sm" data-act="copy" data-v="${link}">Copy</button></div><p class="small muted">${note}</p></div>`;
+function setTablets(id, n) {
+  const m = find('medications', id), before = snapshot();
+  m.tabletsRemaining = Math.max(0, n);
+  commit({ text: `updated ${m.name} tablet count to ${m.tabletsRemaining}`, msg: `${m.name}: ${m.tabletsRemaining} tablets saved`, undo: before });
+}
 
+/* ---------- forms ---------- */
 const forms = {
-  async note(fd) { S.notes.push({ id: uid('t'), date: DEMO_TODAY, text: fd.get('text'), createdBy: S.currentUser }); commit('added a note'); toast('Note added'); },
-  async visit(fd, form) {
-    const id = form.dataset.id, get = k => (fd.get(k) || '').trim();
-    const data = { date: get('date'), status: get('status'), doctorName: get('doctorName') || 'Unknown doctor', specialty: get('specialty') || 'General', clinic: get('clinic'), purpose: get('purpose'),
-      questions: get('questions').split('\n').map(s => s.trim()).filter(Boolean), doctorComments: get('doctorComments'), outcome: get('outcome'), nextSteps: get('nextSteps'), followUpDate: get('followUpDate') };
-    if (id) { Object.assign(find('visits', id), data); return commit(`edited ${data.doctorName} visit`, `#/visit/${id}`); }
+  note(fd) { S.notes.push({ id: uid('t'), date: DEMO_TODAY, text: fd.get('text'), createdBy: S.currentUser }); commit({ text: 'added a note', msg: 'Note added — the family can see it now' }); },
+  visit(fd, form) {
+    const id = form.dataset.id, get = k => (fd.get(k) || '').trim(), happened = get('status') === 'Completed';
+    const data = { date: get('date'), status: get('status'), doctorName: get('doctorName'), specialty: get('specialty') || 'General', clinic: get('clinic'), purpose: get('purpose'),
+      questions: get('questions').split('\n').map(s => s.trim()).filter(Boolean),
+      doctorComments: happened ? get('doctorComments') : '', outcome: happened ? get('outcome') : '', nextSteps: happened ? get('nextSteps') : '', followUpDate: happened ? get('followUpDate') : '' };
+    if (id) { Object.assign(find('visits', id), data); return commit({ text: `edited ${data.doctorName} visit`, hash: `#/visit/${id}`, msg: 'Changes saved' }); }
     const v = { id: uid('v'), ...data, createdBy: S.currentUser, createdAt: nowStamp() };
     S.visits.push(v);
-    const m = find('medications', get('medId'));
+    const m = happened && find('medications', get('medId'));
     if (m && get('newDose')) { S.medChanges.push({ id: uid('c'), medicationId: m.id, visitId: v.id, kind: 'Dose changed', oldDose: m.dose, newDose: get('newDose'), date: v.date, reason: get('reason') || 'Changed at visit' }); Object.assign(m, { dose: get('newDose'), status: 'Changed', visitId: v.id }); }
-    commit(`recorded ${v.doctorName} (${v.specialty}) visit`, `#/visit/${v.id}`); toast('Visit saved');
+    commit({ text: `recorded ${v.doctorName} (${v.specialty}) visit`, hash: `#/visit/${v.id}`, msg: happened ? 'Visit saved. Next: add the doctor\'s voice note below.' : 'Upcoming visit saved' });
   },
   async voice(fd, form) {
     const file = fd.get('file'), audioUrl = fd.get('recorded') || (file && file.size ? await readFile(file) : '');
-    if (!audioUrl) return toast('Record or choose an audio file first.');
+    if (!audioUrl && !fd.get('transcript')) return toast('Record or upload the audio first.');
     const t = { changed: fd.get('changed'), next: fd.get('next'), watch: fd.get('watch') };
-    S.voiceNotes.push({ id: uid('n'), visitId: form.dataset.visit, title: fd.get('title'), audioUrl, transcript: fd.get('transcript'), takeaways: Object.values(t).some(Boolean) ? t : null, recordedBy: S.currentUser, recordedAt: nowStamp() });
-    commit(`added a voice note to ${find('visits', form.dataset.visit).doctorName} visit`); toast('Voice note saved');
+    S.voiceNotes.push({ id: uid('n'), visitId: form.dataset.visit, title: fd.get('title'), audioUrl, transcript: fd.get('transcript'), takeaways: Object.values(t).some(Boolean) ? t : null, ai: fd.get('ai') === '1', recordedBy: S.currentUser, recordedAt: nowStamp() });
+    commit({ text: `added a voice note to ${find('visits', form.dataset.visit).doctorName} visit`, msg: 'Voice note saved — the family can see it now' });
   },
   async doc(fd, form) {
     const file = fd.get('file'), fileUrl = file.type.startsWith('image/') ? await compressImage(file) : await readFile(file);
     S.documents.push({ id: uid('d'), visitId: form.dataset.visit || null, type: fd.get('type'), title: fd.get('title') || file.name, date: fd.get('date'), fileUrl, source: 'Uploaded by family', uploadedBy: S.currentUser, uploadedAt: nowStamp() });
-    commit(`uploaded ${fd.get('type').toLowerCase()}: ${fd.get('title') || file.name}`); toast('Document uploaded');
+    commit({ text: `uploaded ${fd.get('type').toLowerCase()}: ${fd.get('title') || file.name}`, msg: 'Document uploaded' });
   },
-  async packet(fd) {
+  flagdone(fd, form) {
+    const f = computeFlags().find(x => x.key === form.dataset.k), before = snapshot();
+    S.flagStatus[f.key] = { status: 'Done', title: f.title, severity: f.severity, note: fd.get('note'), by: S.currentUser, at: DEMO_TODAY };
+    commit({ text: `resolved: ${f.title}`, msg: 'Marked done', undo: before });
+  },
+  packet(fd) {
     const from = fd.get('from'), to = fd.get('to'), inR = d => d >= from && d <= to;
+    if (from > to) return toast('"From" must be before "To".');
     const p = { id: uid('p'), by: S.currentUser, at: DEMO_TODAY, from, to, visits: S.visits.filter(v => inR(v.date)).length, docs: S.documents.filter(d => inR(d.date)).length };
-    S.packets.unshift(p); commit('created a second-opinion packet', `#/packet/${p.id}`);
+    S.packets.unshift(p); commit({ text: 'created a second-opinion packet', hash: `#/packet/${p.id}`, msg: 'Packet ready — print it or share a link' });
   },
-  async profile(fd) {
+  profile(fd) {
     const g = k => fd.get(k).trim(), list = k => g(k).split(',').map(s => s.trim()).filter(Boolean);
     Object.assign(S.parent, { fullName: g('fullName'), age: +g('age'), city: g('city'), bloodGroup: g('bloodGroup'), conditions: list('conditions'), allergies: list('allergies'), primaryDoctor: g('primaryDoctor'), emergencyContact: { name: g('ecName'), phone: g('ecPhone'), relation: g('ecRelation') } });
-    commit('updated the parent profile', '#/profile');
+    commit({ text: 'updated the parent profile', hash: '#/profile', msg: 'Profile saved' });
   }
 };
 
+/* ---------- event wiring ---------- */
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { e.preventDefault(); actions[el.dataset.act](el); } });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (f) { e.preventDefault(); forms[f.dataset.form](new FormData(f), f); } });
 document.addEventListener('input', e => { if (e.target.dataset.input === 'q') { ui.q = e.target.value; document.getElementById('feed').innerHTML = feed(); } });
 document.addEventListener('change', e => {
   const el = e.target, k = el.dataset.change;
   if (k === 'doctor') { ui.doctor = el.value; document.getElementById('feed').innerHTML = feed(); }
-  if (k === 'user') { S.currentUser = el.value; commit(); toast(`Now viewing as ${me().name}`); }
-  if (k === 'tablets') { const m = find('medications', el.dataset.id); m.tabletsRemaining = Math.max(0, +el.value); commit(`updated ${m.name} tablet count to ${m.tabletsRemaining}`); }
+  if (k === 'user') { S.currentUser = el.value; commit({ msg: `Now viewing as ${me().name}` }); }
+  if (k === 'tablets') setTablets(el.dataset.id, +el.value);
+  if (k === 'status') document.getElementById('after').hidden = el.value !== 'Completed';
+  if (k === 'audio-file' && el.files[0]) { el.form.recorded.value = ''; aiTranscribe(el.form); }
+  if (k === 'doctor-pick') { // recognition over recall: known doctor fills specialty + clinic
+    const known = S.visits.find(v => v.doctorName === el.value), f = el.form;
+    if (known) { if (!f.specialty.value) f.specialty.value = known.specialty; if (!f.clinic.value) f.clinic.value = known.clinic; }
+  }
 });
 
 render();

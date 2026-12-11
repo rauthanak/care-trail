@@ -17,11 +17,31 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Opening `index.html` directly also works for everything except audio download in some browsers.
+A plain static server runs everything except AI transcription. The app tells the user and falls back to typing. To run the AI server locally: `npx vercel dev` with `OPENAI_API_KEY` in `.env.local`, which is gitignored.
 
-## Deploy
+## Deploy (Vercel)
 
-Upload the folder as-is to any static host (Vercel, Netlify Drop, GitHub Pages). Leave out `docs/` if you want, since the app doesn't need it. The URL must stay live until at least **Dec 31, 2026**.
+1. Vercel → **Add New → Project** → import `rauthanak/care-trail`. Framework preset: **Other**. No build command, no output directory.
+2. **Settings → Environment Variables** (Production + Preview):
+
+   | Name | Value | Required |
+   |---|---|---|
+   | `OPENAI_API_KEY` | your OpenAI key | yes, for AI voice notes |
+   | `OPENAI_TRANSCRIBE_MODEL` | default `gpt-transcribe` | optional |
+   | `OPENAI_MODEL` | model for the 3 takeaways, default `gpt-4.1` | optional |
+
+3. **Redeploy** after adding variables (env vars apply only to new deployments).
+4. Check: open the site in incognito → any visit → **Add voice note** → upload a short audio file → the transcript and takeaways fill in.
+
+The key lives only in Vercel and is read only by `api/transcribe.js` on the server. It never reaches the browser or the repo. The URL must stay live until at least **Dec 31, 2026**.
+
+## AI voice notes (`api/transcribe.js`)
+
+`POST /api/transcribe` receives the recorded or uploaded audio as base64 (up to about 3 minutes, within Vercel's 4.5 MB request limit) and does two things:
+1. **Speech to text** with OpenAI `gpt-transcribe`. It passes the parent's drug names and doctors' names as `keywords` so names like *amlodipine* come out right.
+2. **Three takeaways** (What changed / What to do next / What to watch for) from an OpenAI chat model in JSON mode. The prompt only summarises what the doctor said: no advice, no diagnosis, and an empty field when something isn't mentioned.
+
+The family **reviews and edits** the AI output before saving. Saved notes show an "AI · reviewed" badge. If the server or key is missing, the UI says so and the family can type instead.
 
 ## What's in the demo
 
@@ -41,13 +61,13 @@ The app's "today" is fixed at **Dec 11, 2026** (`DEMO_TODAY` in `seed.js`), so t
 
 | Route | Screen |
 |---|---|
-| `#/` | Timeline: parent card, *Needs attention*, search, doctor filter, type chips, family notes, month-grouped feed |
-| `#/visit/:id` | Visit detail: comments, outcome, follow-up, voice notes (play, 1x/1.5x, download), documents, medication changes |
-| `#/add`, `#/edit/:id` | Add or edit a visit, with an optional medication dose change |
-| `#/flags` | Needs attention: mark done (with note), snooze 7/30 days, resolved list |
-| `#/meds` | Active meds with refill bar and editable tablet count, change history, stopped meds |
+| `#/` | Timeline: welcome card (first visit), parent card, *Needs attention*, search, doctor filter, type chips, family notes, month-grouped feed. Visit rows show their attachments |
+| `#/visit/:id` | Visit detail: voice notes first (play, 1x/1.5x, download, takeaways, transcript; record or upload with AI), visit notes, documents, medicine changes |
+| `#/add`, `#/edit/:id` | Add or edit a visit. "Has it happened?" toggle shows after-visit fields only when needed. Picking a known doctor fills specialty and clinic |
+| `#/flags` | Needs attention: mark done (inline note), snooze 7/30 days, Undo, resolved list |
+| `#/meds` | Medicines: tablets-left stepper (−1 / +30 refill), days-left bar, what changed and why, stopped medicines |
 | `#/docs`, `#/doc/:id` | Document library (type filter, sort) and document preview |
-| `#/packet`, `#/packet/:id` | Second-opinion packet (6 sections), print / save as PDF, simulated share link, history |
+| `#/packet`, `#/packet/:id` | For doctors: second-opinion packet (6 sections listed up front), print / save as PDF, simulated share link, earlier packets |
 | `#/family` | Members and roles, "viewing as" switcher, simulated invite link, last 10 activities |
 | `#/profile` | Parent profile, summary counts, edit |
 
@@ -61,19 +81,20 @@ The app's "today" is fixed at **Dec 11, 2026** (`DEMO_TODAY` in `seed.js`), so t
   - completed visit with no summary → **Low**
   - no visit in 90+ days → **Low**
 - **`styles.css`**: mobile-first styles plus a print stylesheet for the packet.
+- **`api/transcribe.js`**: Vercel serverless function for AI voice notes (see above).
 - **`audio/`**: voice notes generated with macOS text-to-speech from the seeded transcripts.
 - **Uploads**: images are compressed and stored as data URLs, so they survive a refresh. In-app recording uses `MediaRecorder` and needs HTTPS or localhost.
 - **Reset demo data**: the button in the top banner restores the seed.
 
 ## Honest limits (say this in the pitch)
 
-- Transcripts and takeaways are **pre-written demo text**. Live transcription and AI takeaways are planned for v2.
+- The 3 seeded voice notes have **pre-written** transcripts and takeaways. New voice notes are transcribed and summarised by AI **when the Vercel key is set**.
 - No hospital, lab or EHR integration, OCR, reminders, accounts or payments. Invite and share links are simulated.
 - Data lives in one browser's `localStorage`. Nothing is synced between devices.
 - No HIPAA compliance claims. Compliance is a v2 workstream.
 
 ## Docs
 
-- `docs/specifications/spec-v1.1.md`: changes from PRD v1.0 (fixed demo date, seed-data fixes, scope tiers)
-- `docs/design/design-v1.md`: two visual directions and the one chosen
-- `docs/implementation-plan/plan-v1.md`: build plan and timeline
+- Specs: `docs/specifications/spec-v1.1.md` (seed fixes, demo clock, scope) → `spec-v1.2.md` (AI server)
+- Design: `docs/design/design-v1.md` (visual direction) → `design-v2.md` (usability pass, Don Norman principles)
+- Plans: `docs/implementation-plan/plan-v1.md` → `plan-v2.md`. **Next:** React + TypeScript port after the pitch.
