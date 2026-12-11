@@ -26,6 +26,14 @@ module.exports = async function handler(req, res) {
     [...(context.medications || []).map(m => m.name), ...(context.doctors || [])].slice(0, 40).forEach(k => form.append('keywords', k));
     const { text: transcript = '' } = await call('/audio/transcriptions', { method: 'POST', body: form });
 
+    // Dictation: a person speaking a note instead of typing it.
+    if (req.body.mode === 'dictate') {
+      if (!transcript.trim() || !context.kinds) return res.status(200).json({ transcript, text: transcript });
+      const d = await chatJSON(`Tidy a spoken note from a family member about their parent's health into clear written text. Keep their meaning and facts; fix filler words and grammar; do not add anything. ${SAFETY}
+Return JSON {"text":"","kind":""} where kind is one of: ${context.kinds.join(', ')}.`, transcript);
+      return res.status(200).json({ transcript, text: d.text || transcript, kind: context.kinds.includes(d.kind) ? d.kind : '' });
+    }
+
     let ai = {};
     if (transcript.trim()) {
       const meds = (context.medications || []).map(m => `- ${m.name} ${m.dose}, ${m.frequency} (${m.status})`).join('\n');

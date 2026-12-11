@@ -1,0 +1,2 @@
+# CareTrail — Implementation plan v6 (12:50 → 1:15)
+api/extract.js (text → update {text, kind} | visit {doctorName, specialty, clinic, date, status, purpose, doctorComments, outcome, nextSteps, followUpDate, questions[], medChanges[]}); <dialog id="sheet">; talk() = recorder + live captions + debounced extract + final transcribe→extract; forms.quickvisit; remove rail Add. Test with mocked fetch + one real extract call. Localhost → OK → push.

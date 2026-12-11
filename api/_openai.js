@@ -19,7 +19,8 @@ async function chatJSON(system, content) {
   return JSON.parse(out.choices?.[0]?.message?.content || '{}');
 }
 
-const parseDataUrl = s => { const m = /^data:([^;]+);base64,(.+)$/.exec(s || ''); return m && { mime: m[1], b64: m[2] }; };
+// Accepts parameters such as data:audio/webm;codecs=opus;base64,… (what Chrome's recorder produces).
+const parseDataUrl = s => { const m = /^data:([^;,]+)[^,]*;base64,(.+)$/s.exec(s || ''); return m && { mime: m[1], b64: m[2] }; };
 
 // Common guard: POST only, key configured. Returns false (and responds) when the request can't proceed.
 function guard(req, res) {
