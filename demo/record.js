@@ -1,7 +1,7 @@
 // Records the CareTrail demo: drives Chrome (headless) through the real app on localhost via the DevTools protocol,
 // captures frames, and writes demo/out/timeline.json for make-video.js. Usage: node dev-server.js & node demo/record.js
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
-const OUT = path.join(__dirname, 'out'), FR = path.join(OUT, 'frames'), APP = process.env.APP || 'http://localhost:3000/';
+const SHORT = process.env.CUT === 'short', OUT = path.join(__dirname, SHORT ? 'out-short' : 'out'), FR = path.join(OUT, 'frames'), APP = process.env.APP || 'http://localhost:3000/';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', PORT = 9444;
 const dur = id => +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(OUT, 'vo', id + '.wav')]).toString();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -107,6 +107,26 @@ const SCENES = [
       __d.overlay(${JSON.stringify(END)}, '#f7f4ee'); await __d.sleep(3200);` }
 ];
 
+// Short cut (< 2 min): same steps, fewer scenes, its own narration; a dedicated trends beat.
+const byId = Object.fromEntries(SCENES.map(x => [x.id, x]));
+const SHORT_PLAN = [
+  { id: 'k1', js: byId.s1.js },
+  { id: 'k2', js: byId.s2.js.replace('5500', '4200') },
+  { id: 'k3', js: byId.s3.js },
+  { id: 'k5', vo: ['k5a', 'clip', 'k5b'], clip: 4.2, js: byId.s5.js.replace('await __d.sleep(5800)', 'await __d.sleep(4200)') },
+  { id: 'k6', js: byId.s6.js },
+  { id: 'k8', js: byId.s8.js.replace(/for \(const c of \[\.\.\.document\.querySelectorAll\('\.tcard'\)\]\.slice\(0, 3\)\)[^;]*;/, '') },
+  { id: 'k9', js: `await __d.move('.sec-h h2', { wait: 600 }); const cards = [...document.querySelectorAll('.tcard')];
+      for (const c of cards.slice(0, 4)) await __d.move(c, { dx: 140, wait: 900, scroll: false });
+      await __d.move(cards[0].querySelector('.trend svg'), { dx: 150, wait: 1400, scroll: false });` },
+  { id: 'k12', js: `await __d.click('#topnav a[href="#/sharing"]', { scroll: false });
+      for (const p of [...document.querySelectorAll('.maincol .person')].slice(0, 5)) await __d.move(p, { dx: 160, wait: 450 });
+      await __d.click('#topnav a[href="#/packet"]', { scroll: false }); await __d.click('[data-form=packet] .btn'); await __d.sleep(400);
+      for (const y of [500, 1100]) await __d.scroll(y, 900);
+      __d.overlay(${JSON.stringify(END)}, '#f7f4ee'); await __d.sleep(3000);` }
+];
+const PLAN = SHORT ? SHORT_PLAN : SCENES;
+
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.wait = {}; this.on = {}; ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && this.wait[d.id]) { this.wait[d.id](d); delete this.wait[d.id]; } else if (d.method && this.on[d.method]) this.on[d.method](d.params); }; }
   send(method, params = {}) { const id = ++this.id; this.ws.send(JSON.stringify({ id, method, params })); return new Promise(r => (this.wait[id] = r)); }
@@ -123,7 +143,8 @@ class CDP {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: APP }); await sleep(1500);
   await cdp.eval(`localStorage.clear(); localStorage.setItem('caretrail-welcome-dismissed', '1');`);
-  await cdp.send('Page.reload'); await sleep(1800);
+  // Start on the timeline (first visits otherwise land on the #/welcome story page).
+  await cdp.send('Page.navigate', { url: APP.replace(/#.*$/, '') + '#/' }); await sleep(400); await cdp.send('Page.reload'); await sleep(1800);
   await cdp.eval(HELPERS + ` __d.init();`);
 
   const frames = []; let n = 0;
@@ -132,8 +153,8 @@ class CDP {
   await sleep(500);
 
   const CLIP = 5.8, scenes = [];
-  for (const sc of SCENES) {
-    const parts = sc.vo || [sc.id], lens = parts.map(p => (p === 'clip' ? CLIP : dur(p))), need = lens.reduce((a, b) => a + b, 0) + 0.25 * (parts.length - 1) + 0.9;
+  for (const sc of PLAN) {
+    const parts = sc.vo || [sc.id], lens = parts.map(p => (p === 'clip' ? (sc.clip || CLIP) : dur(p))), need = lens.reduce((a, b) => a + b, 0) + 0.25 * (parts.length - 1) + 0.9;
     const start = Date.now() / 1000;
     await cdp.eval(`window.__t0 = ${start}; window.__t = () => Date.now() / 1000 - window.__t0; window.__A = ${lens[0] + 0.25};`);
     console.log(`${sc.id}: narration ${need.toFixed(1)}s`);

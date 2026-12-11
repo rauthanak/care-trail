@@ -1,6 +1,7 @@
 // Builds demo/out/caretrail-demo.mp4 from the recorded frames (timeline.json) + voiceover clips + the doctor's real voice note.
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
-const OUT = path.join(__dirname, 'out'), { frames, scenes, end } = require(path.join(OUT, 'timeline.json'));
+const SHORT = process.env.CUT === 'short', OUT = path.join(__dirname, SHORT ? 'out-short' : 'out'), NAME = SHORT ? 'caretrail-demo-short.mp4' : 'caretrail-demo.mp4';
+const { frames, scenes, end } = require(path.join(OUT, 'timeline.json'));
 const t0 = frames[0].t, ff = args => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
 
 // 1. Video: each frame shown until the next one arrives.
@@ -23,5 +24,5 @@ ff([...inputs.flatMap(f => ['-i', f]), '-filter_complex', `${filters.join(';')};
 
 // 3. Mux.
 ff(['-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'frames.txt'), '-i', path.join(OUT, 'mix.wav'), '-vf', 'fps=30,scale=1440:900,format=yuv420p',
-  '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', path.join(OUT, 'caretrail-demo.mp4')]);
-console.log('wrote demo/out/caretrail-demo.mp4 (' + total + 's)');
+  '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', path.join(OUT, NAME)]);
+console.log(`wrote ${path.relative(process.cwd(), path.join(OUT, NAME))} (${total}s)`);

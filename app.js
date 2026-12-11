@@ -391,7 +391,7 @@ const views = {
     return `<div class="lp">
     <section class="lp-hero"><h1>Your health story, or your loved one's, in one place.</h1>
       <p class="lp-sub">One health timeline that belongs to the person it's about, shared with the people they trust. AI does the paperwork; people stay in control.</p>
-      <div class="row lp-cta"><button class="btn" data-act="enter">Open the demo timeline</button><a class="btn ghost" href="#/how">▶ Watch demo</a></div></section>
+      <div class="row lp-cta"><button class="btn" data-act="enter">Open the demo timeline</button><button class="btn ghost" data-act="demo">▶ Watch demo</button></div></section>
     <section><h2 class="lp-h">The problem</h2><div class="lp-grid three">
       ${card('doc', 'Scattered', 'Prescriptions in group chats, lab PDFs in someone’s inbox.')}
       ${card('mic', 'Forgotten', 'What the doctor said is gone minutes after the visit.')}
@@ -414,8 +414,8 @@ const views = {
       ['alert', 'The record watches itself', 'CareTrail flags missed follow-ups, refills running out and lab values that keep getting worse, and lists what\'s coming up.', '#/flags', 'What needs attention'],
       ['family', `${first} decides who sees it`, `${first} shares her timeline with the people she chooses, and can give a new doctor a one-page packet instead of an account.`, '#/sharing', 'Sharing']];
     return `${back('#/', 'Timeline')}<h1>How CareTrail works</h1><p class="muted">One health timeline, kept up to date by the people you trust, with AI doing the paperwork.</p>
-    <section class="card how-video"><video controls preload="metadata" playsinline poster="media/caretrail-demo-poster.jpg" aria-label="CareTrail demo video, 2 minutes 47 seconds"><source src="media/caretrail-demo.mp4" type="video/mp4"></video>
-      <p class="small muted">Watch the 3-minute demo: one person's record, end to end. Or read the five steps below.</p></section>
+    <section class="card how-video">${demoVideo()}
+      <p class="small muted">The demo: one person's record, end to end, in under 2 minutes. Prefer more detail? <a href="media/caretrail-demo-full.mp4" target="_blank">Watch the full walkthrough (2:47)</a>.</p></section>
     <div class="how">${steps.map(([ic, t, d, href, cta], i) => `<section class="card howstep"><span class="hownum">${i + 1}</span>${icon(ic)}<h3>${t}</h3><p class="small">${d}</p><a href="${href}" class="small">${cta} ›</a></section>`).join('')}</div>
     <section class="card"><h3>What CareTrail doesn't do</h3><p class="small muted">It doesn't diagnose or give medical advice, and AI only summarises what the doctor or the report says. It doesn't connect to hospital systems yet (planned). All data in this demo is fictional.</p></section>`;
   },
@@ -499,6 +499,7 @@ function packetDoc(p) {
   <h2>6. Open flags</h2>${flags.length ? `<table>${flags.map(f => `<tr><td>${pill(f.severity, f.severity)}</td><td><b>${esc(f.title)}</b><div class="small muted">${esc(f.why)}</div></td></tr>`).join('')}</table>` : '<p>None.</p>'}
   <p class="small muted" style="margin-top:24px">Family-entered record shared with consent. Not a medical record from a provider. Demo data — fictional patient.</p></article>`;
 }
+const demoVideo = (autoplay = false) => `<video controls ${autoplay ? 'autoplay' : 'preload="metadata"'} playsinline poster="media/caretrail-demo-poster.jpg" aria-label="CareTrail demo video, under 2 minutes"><source src="media/caretrail-demo.mp4" type="video/mp4"></video>`;
 const notFound = () => `<div class="empty">That item no longer exists. <a href="#/">Back to timeline</a></div>`;
 
 /* ---------- router ---------- */
@@ -644,8 +645,8 @@ async function aiReadDoc(form) {
 
 /* ---------- one Add: overlay with speak-first forms ---------- */
 const sheet = () => document.getElementById('sheet');
-function openSheet(html) { const d = sheet(); d.innerHTML = `<button class="sheet-x" data-act="close-sheet" aria-label="Close">✕</button>${html}`; if (!d.open) d.showModal(); d.querySelector('.mic-big, .choice')?.focus(); }
-function closeSheet() { const d = sheet(); if (d.open) d.close(); }
+function openSheet(html) { const d = sheet(); d.classList.remove('wide'); d.innerHTML = `<button class="sheet-x" data-act="close-sheet" aria-label="Close">✕</button>${html}`; if (!d.open) d.showModal(); d.querySelector('.mic-big, .choice')?.focus(); }
+function closeSheet() { const d = sheet(); d.querySelector('video')?.pause(); if (d.open) d.close(); d.classList.remove('wide'); }
 const micBig = mode => `<button type="button" class="mic-big" data-act="talk" data-mode="${mode}">${icon('mic')}<span>Tap and speak</span></button>`;
 const SHEETS = {
   choose: () => `<h2>Add to ${esc(owner().name.split(' ')[0])}'s timeline</h2><div class="choices">
@@ -713,6 +714,7 @@ function talk(btn) {
 /* ---------- actions ---------- */
 const actions = {
   add: () => openSheet(SHEETS.choose()),
+  demo: () => { openSheet(`<h2>CareTrail in under 2 minutes</h2>${demoVideo(true)}<p class="small muted">One person's record, end to end. Demo data is fictional.</p>`); sheet().classList.add('wide'); },
   sheet: el => { if (el.dataset.v === 'doc') { closeSheet(); ui.openUpload = true; location.hash === '#/docs' ? render() : (location.hash = '#/docs'); } else openSheet(SHEETS[el.dataset.v]()); },
   'close-sheet': el => { closeSheet(); if (el.getAttribute('href')) location.hash = el.getAttribute('href'); },
   talk: el => talk(el),
@@ -858,8 +860,8 @@ document.addEventListener('change', e => {
   }
 });
 
-// Closing the Add overlay stops any recording and live captions.
-sheet().addEventListener('close', () => { if (rec) { rec.cancelled = true; rec.stop(); } if (liveSR) { try { liveSR.stop(); } catch (e) {} liveSR = null; } });
+// Closing the overlay stops any recording, live captions or video.
+sheet().addEventListener('close', () => { sheet().classList.remove('wide'); sheet().querySelector('video')?.pause(); if (rec) { rec.cancelled = true; rec.stop(); } if (liveSR) { try { liveSR.stop(); } catch (e) {} liveSR = null; } });
 // First visit lands on the story; after that, straight to the timeline.
 if (!location.hash && !localStorage.getItem(WELCOME_KEY)) location.hash = '#/welcome';
 render();
