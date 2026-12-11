@@ -86,7 +86,7 @@ const SEED = {
 
   voiceNotes: [
     {
-      id: 'n1', visitId: 'v1', title: 'Dr. Mitchell — Sep 12, 2026', audioUrl: 'audio/n1.m4a', voice: 'female',
+      id: 'n1', source: 'office', visitId: 'v1', title: 'Dr. Mitchell — Sep 12, 2026', audioUrl: 'audio/n1.m4a', voice: 'female',
       recordedBy: 'u2', recordedAt: '2026-09-12T11:20',
       transcript: "Margaret, thank you for coming in. Your blood pressure today was one forty-eight over ninety. That's higher than I'd like, and it was high last time too. I'm going to send you to Dr. James Chen in cardiology. Please try to see him in the next three weeks. In the meantime, I'd like you to check your blood pressure at home twice a day and write it down. Bring that log to Dr. Chen. Now, about the stomach discomfort. I think the daily ibuprofen for your knee is irritating your stomach. Please stop the ibuprofen. I'm starting pantoprazole, forty milligrams, once a day before breakfast, for eight weeks. Keep taking your metformin as usual. We gave you your flu shot today. If you notice black stools, chest pain, or your blood pressure goes above one sixty over one hundred, call the office right away. I'll see you again at the end of October.",
       takeaways: {
@@ -96,7 +96,7 @@ const SEED = {
       }
     },
     {
-      id: 'n2', visitId: 'v4', title: 'Dr. Mitchell — Oct 30, 2026', audioUrl: 'audio/n2.m4a', voice: 'female',
+      id: 'n2', source: 'office', visitId: 'v4', title: 'Dr. Mitchell — Oct 30, 2026', audioUrl: 'audio/n2.m4a', voice: 'female',
       recordedBy: 'u2', recordedAt: '2026-10-30T11:55',
       transcript: "Okay, let's go through the labs from Quest. Your potassium came back at three point three. That's a little low. It's not dangerous, but I want it back in range. Eat potassium-rich foods: a banana a day, potatoes, spinach, beans. And I'd like a recheck at Quest in two weeks, so by November thirteenth. Your A1c went from seven point one to seven point four. That's moving the wrong way. Let's work on diet and a twenty-minute walk every day, and we'll recheck in about three months, in January. If it's above seven and a half then, we'll talk about adding a medication. You can finish the pantoprazole on November second and then stop it. Your stomach sounds much better. Watch for muscle cramps or weakness. That can happen with low potassium. If you get those, call us before the recheck.",
       takeaways: {
@@ -106,7 +106,7 @@ const SEED = {
       }
     },
     {
-      id: 'n3', visitId: 'v6', title: 'Dr. Chen — Dec 8, 2026', audioUrl: 'audio/n3.m4a', voice: 'male',
+      id: 'n3', source: 'office', visitId: 'v6', title: 'Dr. Chen — Dec 8, 2026', audioUrl: 'audio/n3.m4a', voice: 'male',
       recordedBy: 'u2', recordedAt: '2026-12-08T16:05',
       transcript: "Good news, Margaret. Your home readings are averaging one thirty-four over eighty-two. That's a real improvement since we went up to ten milligrams of amlodipine in September. So we're keeping amlodipine at ten milligrams once a day, and atorvastatin at twenty. The ankle swelling you mentioned is a known side effect of amlodipine. It's mild. Put your legs up in the evening. If the swelling gets worse, or you get short of breath, call my office. Don't wait for the next appointment. I've sent your amlodipine refill to the CVS on Preston Road. Please pick it up this week. You should be almost out. Let's see you again on January twentieth. My front desk will book that. Keep doing the home blood pressure log and bring it with you.",
       takeaways: {

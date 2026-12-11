@@ -1,7 +1,7 @@
 // Records the CareTrail demo: drives Chrome (headless) through the real app on localhost via the DevTools protocol,
 // captures frames, and writes demo/out/timeline.json for make-video.js. Usage: node dev-server.js & node demo/record.js
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
-const SHORT = process.env.CUT === 'short', OUT = path.join(__dirname, SHORT ? 'out-short' : 'out'), FR = path.join(OUT, 'frames'), APP = process.env.APP || 'http://localhost:3000/';
+const CUT = process.env.CUT || '', SHORT = ['short', 'phone', 'web'].includes(CUT), PHONE = CUT === 'phone', OUT = path.join(__dirname, CUT ? `out-${CUT}` : 'out'), FR = path.join(OUT, 'frames'), APP = process.env.APP || 'http://localhost:3000/';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', PORT = 9444;
 const dur = id => +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(OUT, 'vo', id + '.wav')]).toString();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -16,6 +16,7 @@ const HELPERS = `window.__d = {
     document.head.appendChild(st);
     const c = document.createElement('div'); c.id = '__cur';
     c.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2l15 9-6.5 1.6L9.7 19z" fill="#1f2a2e" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    if (window.__phone) { c.style.marginLeft = c.style.marginTop = '-14px'; c.innerHTML = '<div style="width:28px;height:28px;border-radius:50%;background:rgba(31,111,107,.32);border:2px solid rgba(255,255,255,.95);box-shadow:0 2px 10px rgba(0,0,0,.3)"></div>'; }
     document.body.appendChild(c); this.cur = c;
   },
   el(s) { return typeof s === 'string' ? document.querySelector(s) : s; },
@@ -38,7 +39,7 @@ const HELPERS = `window.__d = {
   },
   async until(fn, ms = 25000) { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await this.sleep(200); } return false; },
   async scroll(y, ms = 1100) { window.scrollTo({ top: y, behavior: 'smooth' }); await this.sleep(ms); },
-  overlay(html, bg) { this.clear(true); const o = document.createElement('div'); o.id = '__ov'; o.style.background = bg; o.innerHTML = html; document.body.appendChild(o); },
+  overlay(html, bg) { this.clear(true); const o = document.createElement('div'); o.id = '__ov'; o.style.background = bg; o.innerHTML = html; if (window.__phone) o.firstElementChild.style.transform = 'scale(.48)'; document.body.appendChild(o); },
   async clear(now) { const o = document.getElementById('__ov'); if (!o) return; if (now) return o.remove(); o.style.opacity = 0; await this.sleep(600); o.remove(); }
 };`;
 
@@ -125,7 +126,11 @@ const SHORT_PLAN = [
       for (const y of [500, 1100]) await __d.scroll(y, 900);
       __d.overlay(${JSON.stringify(END)}, '#f7f4ee'); await __d.sleep(3000);` }
 ];
-const PLAN = SHORT ? SHORT_PLAN : SCENES;
+const PHONE_PLAN = SHORT_PLAN.map(x => ({ ...x, js: x.js.replaceAll('#addtop', '#fab').replaceAll('#topnav a', '#tabs a').replaceAll('scroll: false', 'scroll: true')
+  .replace(/__d\.overlay\(.*?\);\s*await __d\.sleep\(3000\);/s, 'await __d.scroll(1700, 900);') }));
+// Web-first cut: the short desktop story without its end card (the phone beat + end card are added in make-web-video.js).
+const WEB_PLAN = SHORT_PLAN.map(x => ({ ...x, js: x.js.replace(/__d\.overlay\(.*?\);\s*await __d\.sleep\(3000\);/s, '') }));
+const PLAN = PHONE ? PHONE_PLAN : CUT === 'web' ? WEB_PLAN : SHORT ? SHORT_PLAN : SCENES;
 
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.wait = {}; this.on = {}; ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && this.wait[d.id]) { this.wait[d.id](d); delete this.wait[d.id]; } else if (d.method && this.on[d.method]) this.on[d.method](d.params); }; }
@@ -140,16 +145,18 @@ class CDP {
   const page = targets.find(t => t.type === 'page'), ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise(r => (ws.onopen = r)); const cdp = new CDP(ws);
   await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const VW = PHONE ? 390 : 1440, VH = PHONE ? 844 : 900, DPR = PHONE ? 2 : 1;
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: DPR, mobile: PHONE });
+  if (PHONE) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await cdp.send('Page.navigate', { url: APP }); await sleep(1500);
   await cdp.eval(`localStorage.clear(); localStorage.setItem('caretrail-welcome-dismissed', '1');`);
   // Start on the timeline (first visits otherwise land on the #/welcome story page).
   await cdp.send('Page.navigate', { url: APP.replace(/#.*$/, '') + '#/' }); await sleep(400); await cdp.send('Page.reload'); await sleep(1800);
-  await cdp.eval(HELPERS + ` __d.init();`);
+  await cdp.eval(`window.__phone = ${PHONE};` + HELPERS + ` __d.init();`);
 
   const frames = []; let n = 0;
   cdp.on['Page.screencastFrame'] = p => { const f = path.join(FR, `f${String(n++).padStart(5, '0')}.jpg`); fs.writeFileSync(f, Buffer.from(p.data, 'base64')); frames.push({ f, t: p.metadata.timestamp }); cdp.send('Page.screencastFrameAck', { sessionId: p.sessionId }); };
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: VW * DPR, maxHeight: VH * DPR, everyNthFrame: 1 });
   await sleep(500);
 
   const CLIP = 5.8, scenes = [];

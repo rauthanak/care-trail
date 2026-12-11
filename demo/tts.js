@@ -1,7 +1,7 @@
-// Generates the voiceover with OpenAI text-to-speech (key from .env.local). Usage: [CUT=short] node demo/tts.js
+// Generates the voiceover with OpenAI text-to-speech (key from .env.local). Usage: [CUT=short|phone] node demo/tts.js
 const fs = require('fs'), path = require('path');
 process.loadEnvFile(path.join(__dirname, '..', '.env.local'));
-const SHORT = process.env.CUT === 'short', lines = require(SHORT ? './narration-short.json' : './narration.json'), out = path.join(__dirname, SHORT ? 'out-short' : 'out', 'vo');
+const CUT = process.env.CUT || '', lines = require(CUT ? `./narration-${CUT}.json` : './narration.json'), out = path.join(__dirname, CUT ? `out-${CUT}` : 'out', 'vo');
 const INSTRUCTIONS = `Voice: a warm, friendly founder casually walking a friend through their product. Natural and human, relaxed but with energy; a light smile in the voice.
 Pacing: conversational and fairly brisk, with short natural pauses between sentences. Not salesy, not announcer-like, not robotic.`;
 (async () => {

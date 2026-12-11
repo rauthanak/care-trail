@@ -18,3 +18,6 @@ Base: spec v1.4. Changes (no clutter: each addition replaces or folds into an ex
 
 ## Addendum (13:25) — Landing page
 11. `#/welcome`: short landing page that sets the context before the product: promise, problem (scattered / forgotten / missed), what it does (4 steps), who it's for (anyone: a parent, a child, a partner, yourself), trust line, CTAs "Open the demo timeline" and "Watch the 3-minute demo" (→ How it works). First visit (no hash, not seen) lands here; the CareTrail logo always links here. Replaces the timeline's "New here?" bar.
+
+## Addendum (14:10) — Voice notes without recording the doctor
+12. Recording a consultation can require the doctor's consent (all-party consent in some places), so CareTrail does not ask people to record the doctor. A visit's voice note is either **(a) a voice note shared by the doctor's office** or **(b) the person's own recap, recorded right after the visit, while it's fresh**. UI: "Record a recap" / "Upload a voice note"; labels "From <doctor>'s office · added by <name>" or "Recap by <name>". AI prompts treat input as either. Seeded notes are office voice notes (`source: 'office'`). Storage key → `caretrail-v3`.

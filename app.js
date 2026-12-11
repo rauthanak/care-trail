@@ -1,5 +1,5 @@
 // CareTrail — state + router + views. Demo data is fictional (seed.js). AI voice notes via /api/transcribe.
-const KEY = 'caretrail-v2', WELCOME_KEY = 'caretrail-welcome-dismissed';
+const KEY = 'caretrail-v3', WELCOME_KEY = 'caretrail-welcome-dismissed';
 let S = load();
 const ui = { type: 'All', doctor: '', q: '', docType: 'All', docSort: 'desc', medView: 'day', flash: null };
 
@@ -245,7 +245,8 @@ function aiDocPanel(d) {
 const docCard = d => `<a class="doccard ${d.id === ui.flash ? 'flash' : ''}" href="#/doc/${d.id}"><div class="thumb">${docPaper(d)}</div><div class="meta"><b>${esc(d.title)}</b><div class="muted">${esc(d.type)} · ${fmt(d.date)}</div></div></a>`;
 function voiceNote(n) {
   const t = n.takeaways || {};
-  return `<div class="voice"><div class="between"><h3>${icon('mic')} ${esc(n.title)}</h3><span class="small muted">Recorded by ${esc(who(n.recordedBy))} · ${fmt(n.recordedAt)}</span></div>
+  const by = n.source === 'office' ? `From ${esc(find('visits', n.visitId)?.doctorName || 'the doctor')}'s office · added by ${esc(who(n.recordedBy))}` : `Recap by ${esc(who(n.recordedBy))}`;
+  return `<div class="voice"><div class="between"><h3>${icon('mic')} ${esc(n.title)}</h3><span class="small muted">${by} · ${fmt(n.recordedAt)}</span></div>
     ${n.audioUrl ? `<audio controls preload="metadata" src="${n.audioUrl}" id="a-${n.id}"></audio>
     <div class="row"><span class="small muted">Speed</span><button class="btn sm ghost speed on" data-act="speed" data-id="a-${n.id}" data-v="1">1x</button><button class="btn sm ghost speed" data-act="speed" data-id="a-${n.id}" data-v="1.5">1.5x</button><a class="btn sm ghost" href="${n.audioUrl}" download="${esc(n.title)}">Download</a></div>` : ''}
     <div class="grid2"><div><h4>Three takeaways ${n.ai ? pill('ok', 'AI · reviewed') : ''}</h4>${[['What changed', t.changed], ['What to do next', t.next], ['What to watch for', t.watch]].map(([k, v]) => `<div class="take"><b>${k}</b>${v ? esc(v) : '<span class="muted">—</span>'}</div>`).join('')}</div>
@@ -281,7 +282,7 @@ const views = {
       ${canEdit() ? `<div class="row"><a class="btn sm ghost" href="#/edit/${v.id}">Edit</a><button class="btn sm danger" data-act="del-visit" data-id="${v.id}">Delete</button></div>` : ''}</div>
       <p style="margin-top:10px"><b>Purpose:</b> ${esc(v.purpose)}</p><div class="by">Added by ${esc(who(v.createdBy))} · ${fmt(v.createdAt)}</div></section>
     <div class="layout visit"><div class="maincol">${section('mic', 'What the doctor said')}
-    ${notes.map(voiceNote).join('') || `<p class="muted">No voice note yet. Record the doctor (with their permission) and AI will write the transcript and takeaways.</p>`}
+    ${notes.map(voiceNote).join('') || `<p class="muted">No voice note yet. Add one from the doctor's office, or record a quick recap of what the doctor said. AI writes the takeaways.</p>`}
     ${canEdit() ? disclose('mic', 'Add voice note', voiceForm(v)) : ''}</div><aside class="side-r">
     ${section('note', 'Visit notes')}
     <section class="card"><dl class="kv">
@@ -408,7 +409,7 @@ const views = {
   how() {
     const first = owner().name.split(' ')[0];
     const steps = [
-      ['mic', 'Capture the visit', 'After an appointment, record the doctor (with permission) or upload the recording. Snap a photo of lab reports and prescriptions.', '#/add', 'Add a visit'],
+      ['mic', 'Capture the visit', 'Right after an appointment, record a quick recap while it\'s fresh, or add a voice note the doctor\'s office shared. Snap a photo of lab reports and prescriptions.', '#/add', 'Add a visit'],
       ['spark', 'AI organises it', 'AI writes the transcript and three takeaways, reads every lab value, and suggests updates: dose changes, follow-up dates, new medicines.', '#/visit/v6', 'See an example'],
       ['note', 'You confirm', 'Nothing changes until a person ticks and saves. Every change shows who made it, and Undo is always there.', '#/docs', 'Upload a report'],
       ['alert', 'The record watches itself', 'CareTrail flags missed follow-ups, refills running out and lab values that keep getting worse, and lists what\'s coming up.', '#/flags', 'What needs attention'],
@@ -466,9 +467,9 @@ function visitForm(v) {
 }
 function voiceForm(v) {
   return `<form data-form="voice" data-visit="${v.id}">
-    <ol class="steps compact"><li>Record the doctor (ask permission first) or upload a recording.</li><li>AI writes the takeaways and suggests updates: doses, follow-up date, notes.</li><li>Check, untick anything wrong, then save.</li></ol>
-    <div class="row"><button type="button" class="btn" data-act="record">${icon('mic')} Record</button><span class="small muted">or</span>
-      <label class="btn ghost filebtn">Upload audio<input type="file" name="file" accept="audio/*,.m4a,.mp3,.wav,.webm" data-change="audio-file" hidden></label></div>
+    <ol class="steps compact"><li>Upload a voice note the doctor's office shared, or record your own recap right after the visit, while it's fresh.</li><li>AI writes the takeaways and suggests updates: doses, follow-up date, notes.</li><li>Check, untick anything wrong, then save.</li></ol>
+    <div class="row"><button type="button" class="btn" data-act="record">${icon('mic')} Record a recap</button><span class="small muted">or</span>
+      <label class="btn ghost filebtn">Upload a voice note<input type="file" name="file" accept="audio/*,.m4a,.mp3,.wav,.webm" data-change="audio-file" hidden></label></div>
     <input type="hidden" name="recorded"><input type="hidden" name="ai">
     <div class="ai-status small muted" aria-live="polite">No audio yet.</div>
     ${field('Title', 'title', `${v.doctorName} — ${fmt(v.date)}`)}
@@ -723,7 +724,7 @@ const actions = {
   doctype: el => { ui.docType = el.dataset.v; render(); },
   docsort: () => { ui.docSort = ui.docSort === 'desc' ? 'asc' : 'desc'; render(); },
   speed: el => { document.getElementById(el.dataset.id).playbackRate = +el.dataset.v; el.parentElement.querySelectorAll('.speed').forEach(b => b.classList.toggle('on', b === el)); },
-  record: el => { const form = el.closest('form'); let stopLive = () => ''; recordToggle(el, `${icon('mic')} Record again`, () => { form.transcript.value = ''; stopLive = liveCaption(form.transcript); aiStatus(form, 'working', 'Recording… the transcript fills in live below. Tap Stop when the doctor is done.'); }, url => { stopLive(); form.recorded.value = url; aiTranscribe(form); }); },
+  record: el => { const form = el.closest('form'); let stopLive = () => ''; recordToggle(el, `${icon('mic')} Record again`, () => { form.transcript.value = ''; stopLive = liveCaption(form.transcript); aiStatus(form, 'working', 'Recording… the transcript fills in live below. Tap Stop when you\'re done.'); }, url => { stopLive(); form.recorded.value = url; aiTranscribe(form); }); },
   ai: el => aiTranscribe(el.closest('form')),
   print: () => window.print(),
   welcome: () => { location.hash = '#/how'; },

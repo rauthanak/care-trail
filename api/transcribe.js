@@ -2,7 +2,7 @@
 // Body: { audio: dataURL, filename, context: { doctor, specialty, date, today, medications: [{name, dose, frequency, status}], doctors: [] } }
 const { call, chatJSON, parseDataUrl, guard, models, SAFETY } = require('./_openai');
 
-const SYSTEM = `You turn a recording of a doctor's consultation into notes for the patient's family. ${SAFETY}
+const SYSTEM = `You turn a voice note about a doctor's visit into notes for the patient's family. The voice note is either from the doctor's office or a family member's recap recorded right after the visit. ${SAFETY}
 Return JSON exactly in this shape:
 {"takeaways":{"changed":"","next":"","watch":""},
  "visit":{"doctorComments":"","outcome":"","nextSteps":"","followUpDate":""},
@@ -22,7 +22,7 @@ module.exports = async function handler(req, res) {
     const form = new FormData();
     form.append('file', new Blob([Buffer.from(a.b64, 'base64')], { type: a.mime }), filename);
     form.append('model', models().transcribe);
-    form.append('prompt', `Doctor's consultation${context.doctor ? ` with ${context.doctor}` : ''}${context.specialty ? ` (${context.specialty})` : ''} about an elderly patient.`);
+    form.append('prompt', `Voice note about a doctor's visit${context.doctor ? ` with ${context.doctor}` : ''}${context.specialty ? ` (${context.specialty})` : ''}: from the doctor's office or a family member's recap.`);
     [...(context.medications || []).map(m => m.name), ...(context.doctors || [])].slice(0, 40).forEach(k => form.append('keywords', k));
     const { text: transcript = '' } = await call('/audio/transcriptions', { method: 'POST', body: form });
 
