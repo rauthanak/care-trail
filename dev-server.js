@@ -2,7 +2,7 @@
 // Usage: node dev-server.js  →  http://localhost:3000
 const http = require('http'), fs = require('fs'), path = require('path');
 try { process.loadEnvFile(path.join(__dirname, '.env.local')); } catch (e) { console.log('No .env.local — AI endpoints will return 503.'); }
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.m4a': 'audio/mp4', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const PORT = process.env.PORT || 3000;
 
 http.createServer(async (req, res) => {

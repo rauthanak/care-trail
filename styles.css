@@ -442,3 +442,8 @@ button.fab { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 .tcard .trend { max-width: none; }
 .tcard.flash { animation: flash 2.4s ease-out; }
 .tcard .trend figcaption { display: none; }
+
+/* How it works: demo video */
+.how-video { padding: 10px; max-width: 900px; margin: 12px auto 18px; }
+.how-video video { width: 100%; display: block; border-radius: 10px; background: #000; aspect-ratio: 1440 / 900; }
+.how-video p { margin: 8px 4px 2px; }

@@ -402,7 +402,9 @@ const views = {
       ['note', 'You confirm', 'Nothing changes until a person ticks and saves. Every change shows who made it, and Undo is always there.', '#/docs', 'Upload a report'],
       ['alert', 'The record watches itself', 'CareTrail flags missed follow-ups, refills running out and lab values that keep getting worse, and lists what\'s coming up.', '#/flags', 'What needs attention'],
       ['family', `${first} decides who sees it`, `${first} shares her timeline with the people she chooses, and can give a new doctor a one-page packet instead of an account.`, '#/sharing', 'Sharing']];
-    return `${back('#/', 'Timeline')}<h1>How CareTrail works</h1><p class="muted">One timeline of ${esc(first)}'s health, kept up to date by the people she trusts, with AI doing the paperwork.</p>
+    return `${back('#/', 'Timeline')}<h1>How CareTrail works</h1><p class="muted">One health timeline, kept up to date by the people you trust, with AI doing the paperwork.</p>
+    <section class="card how-video"><video controls preload="metadata" playsinline poster="media/caretrail-demo-poster.jpg" aria-label="CareTrail demo video, 2 minutes 47 seconds"><source src="media/caretrail-demo.mp4" type="video/mp4"></video>
+      <p class="small muted">Watch the 3-minute demo: one person's record, end to end. Or read the five steps below.</p></section>
     <div class="how">${steps.map(([ic, t, d, href, cta], i) => `<section class="card howstep"><span class="hownum">${i + 1}</span>${icon(ic)}<h3>${t}</h3><p class="small">${d}</p><a href="${href}" class="small">${cta} ›</a></section>`).join('')}</div>
     <section class="card"><h3>What CareTrail doesn't do</h3><p class="small muted">It doesn't diagnose or give medical advice, and AI only summarises what the doctor or the report says. It doesn't connect to hospital systems yet (planned). All data in this demo is fictional.</p></section>`;
   },
@@ -651,6 +653,7 @@ const SHEETS = {
     <div class="form-grid">${field('Doctor *', 'doctorName', '', 'text', '', 'required list="qdoctors"')}${field('Date *', 'date', DEMO_TODAY, 'date', '', 'required')}
       <datalist id="qdoctors">${doctors.map(x => `<option value="${esc(x.doctorName)}">${esc(x.specialty)}</option>`).join('')}</datalist>
       ${field("What the doctor said", 'doctorComments', '', 'textarea', 'full only-done', 'rows="3"')}${field('Questions to ask (one per line)', 'questions', '', 'textarea', 'full only-up', 'rows="3"')}
+      ${(qs => qs.length ? `<div class="prep full only-up"><span class="small muted">${icon('spark')} Suggested from the record. Tap to add:</span>${qs.map(q => `<button type="button" class="chip addq" data-act="add-q" data-v="${esc(q)}">+ ${esc(q)}</button>`).join('')}</div>` : '')(prepQuestions())}
       ${field('Next appointment', 'followUpDate', '', 'date', 'only-done')}${field('Specialty', 'specialty')}</div>
     ${['clinic', 'purpose', 'outcome', 'nextSteps'].map(k => `<input type="hidden" name="${k}">`).join('')}<div class="sheet-review"></div>
     <div class="row form-actions"><button class="btn">Save visit</button><a class="small" href="#/add" data-act="close-sheet">More details ›</a></div></form>`; }

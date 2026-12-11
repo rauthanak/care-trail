@@ -1,0 +1,15 @@
+[
+  { "id": "s1", "text": "Managing someone's health usually looks like this. A prescription photo in a group chat. A lab report in somebody's inbox. And what the doctor actually said? Nobody quite remembers." },
+  { "id": "s2", "text": "CareTrail fixes that. It's one health timeline that belongs to the person it's about, shared with the people they choose. Let's follow one person, Margaret, end to end. She could be your mom, your partner, your child... or you." },
+  { "id": "s3", "text": "Open her timeline, and the first thing you see is what needs you. Her blood pressure pills run out in five days. A cardiology follow-up isn't booked. Her blood sugar is creeping up. And right next to it, what's coming up." },
+  { "id": "s4", "text": "Below that is her whole story, newest first. Filter by visits, labs, medicines or updates, or just search for anything, like potassium." },
+  { "id": "s5a", "text": "Open a visit, and you hear what the doctor actually said." },
+  { "id": "s5b", "text": "Every recording comes with three takeaways: what changed, what to do next, and what to watch for. Plus the full transcript." },
+  { "id": "s6", "text": "Adding a visit takes seconds. Tap Add, choose Doctor visit, and just say what happened, or type it. As you go, AI fills in the doctor, the date, what was said, the next appointment, even the dose change. Nothing is saved until you confirm, and you can always undo." },
+  { "id": "s7", "text": "Her medicines update themselves. See what she takes in the morning and the evening, log a refill, and see every change, with the visit where it was decided." },
+  { "id": "s8", "text": "Lab reports read themselves, too. Add a photo, and AI pulls out every value and compares it with last time. Save it, and the trends update. Potassium has now been low twice, so CareTrail flags it on its own." },
+  { "id": "s9", "text": "When something's handled, mark it done with a quick note, or snooze it." },
+  { "id": "s10", "text": "Before the next appointment, CareTrail suggests what to ask, straight from her record." },
+  { "id": "s11", "text": "And Margaret decides who sees all of this. Family who can add, someone who can only view, a doctor for thirty days." },
+  { "id": "s12", "text": "Seeing someone new? One tap creates a one-page summary to print or share. CareTrail. AI does the paperwork, and people stay in control." }
+]
