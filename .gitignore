@@ -2,4 +2,4 @@
 .env*
 .vercel
 .docs
-demo/out/
+demo/out*/
