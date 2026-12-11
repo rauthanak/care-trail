@@ -437,8 +437,8 @@ function suggestionsFor(data, v) {
   (data.medChanges || []).forEach(c => {
     const m = matchMed(c.name), ch = String(c.change || '').toLowerCase();
     if (ch.startsWith('stop')) { if (m && m.status !== 'Stopped') out.push({ kind: 'med', op: 'stop', medId: m.id, label: `Stop ${m.name}`, from: m.dose, show: 'Stopped', reason: c.reason }); }
-    else if (m && c.newDose && norm(c.newDose) !== norm(m.dose)) out.push({ kind: 'med', op: 'dose', medId: m.id, label: `${m.name} dose`, from: m.dose, to: c.newDose, show: c.newDose, reason: c.reason });
-    else if (!m && ch.startsWith('start')) out.push({ kind: 'med', op: 'start', name: c.name, label: `New medicine: ${c.name}`, to: c.newDose || '', show: c.newDose || 'Started', reason: c.reason });
+    else if (m && c.newDose && norm(c.newDose) !== norm(m.dose)) out.push({ kind: 'med', op: 'dose', medId: m.id, label: `${m.name} dose`, from: m.dose, to: c.newDose, show: [c.newDose, c.frequency].filter(Boolean).join(', '), reason: c.reason });
+    else if (!m && ch.startsWith('start')) out.push({ kind: 'med', op: 'start', name: c.name, label: `New medicine: ${c.name}`, to: c.newDose || '', frequency: c.frequency, show: [c.newDose, c.frequency].filter(Boolean).join(', ') || 'Started', reason: c.reason });
   });
   return out;
 }
@@ -446,7 +446,7 @@ function applySuggestion(s, v) {
   if (s.kind === 'visit') return (v[s.field] = s.to);
   const reason = s.reason || 'Changed at visit';
   if (s.op === 'start') {
-    const m = { id: uid('m'), name: s.name, dose: s.to, frequency: 'As prescribed', perDay: 0, purpose: 'Prescribed at visit', status: 'Active', startDate: v.date, prescribedBy: v.doctorName, visitId: v.id, tabletsRemaining: 0 };
+    const m = { id: uid('m'), name: s.name, dose: s.to, frequency: s.frequency || 'As prescribed', perDay: 0, purpose: s.reason || 'Prescribed at visit', status: 'Active', startDate: v.date, prescribedBy: v.doctorName, visitId: v.id, tabletsRemaining: 0 };
     S.medications.push(m);
     return S.medChanges.push({ id: uid('c'), medicationId: m.id, visitId: v.id, kind: 'Started', oldDose: '', newDose: s.to || 'Started', date: v.date, reason });
   }

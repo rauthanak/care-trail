@@ -6,12 +6,12 @@ const SYSTEM = `You turn a recording of a doctor's consultation into notes for t
 Return JSON exactly in this shape:
 {"takeaways":{"changed":"","next":"","watch":""},
  "visit":{"doctorComments":"","outcome":"","nextSteps":"","followUpDate":""},
- "medChanges":[{"name":"","change":"dose changed|started|stopped","newDose":"","reason":""}]}
+ "medChanges":[{"name":"","change":"dose changed|started|stopped","newDose":"","frequency":"","reason":""}]}
 - takeaways.changed: what changed (doses, new/stopped medicines, findings). next: what the family must do, with dates. watch: symptoms/numbers to watch and when to call. Max 2 short sentences each.
 - visit.doctorComments: 2–4 sentences of what the doctor said. outcome: one line. nextSteps: one line.
 - visit.followUpDate: YYYY-MM-DD only if the doctor gave a date for the next visit; resolve relative dates from the visit date. Otherwise "".
-- medChanges: only changes the doctor actually made. Use the medicine name as written in the current list when it is the same medicine. Empty array if none.
-Use "" for anything not mentioned.`;
+- medChanges: only changes the doctor actually made. name = medicine name only, no dose (use the name from the current list when it is the same medicine). newDose = strength only, e.g. "5mg". frequency = e.g. "Once daily in the morning". Empty array if none.
+Write about the patient in the third person ("Her blood pressure…"), not to her. Use "" for anything not mentioned.`;
 
 module.exports = async function handler(req, res) {
   if (!guard(req, res)) return;
